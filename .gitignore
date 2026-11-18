@@ -1,0 +1,40 @@
+
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# SQLite database
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Secrets
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.streamlit/secrets.toml
+
+# Databases and backups
+/data/
+backups/
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite-*
+
+# Upgrade archives and generated files
+*.zip
+*.whl
+*.log
+vn_breadth_*/
+outputs/
+.pytest_cache/
+
+# Local backups
+*.bak_*

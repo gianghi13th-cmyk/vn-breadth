@@ -1,0 +1,7 @@
+# Dependencies required by the NEO WebSocket + Streamlit PDF collector
+avro>=1.11,<2
+websocket-client>=1.7,<2
+reportlab>=4,<5
+streamlit>=1.35
+pandas>=2
+plotly>=5

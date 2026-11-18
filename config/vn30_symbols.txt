@@ -1,0 +1,33 @@
+# Danh muc VN30 ky 07/2026 (HOSE), hieu luc 03/08/2026.
+# Nguon: https://staticfile.hsx.vn/Uploads/UploadDocuments/2479382/15072026%20CBTT%20-%20Danh%20muc%20thanh%20phan%20HOSE-Index%20thang%207.2026.pdf
+# Co the cap nhat file khi HOSE thay doi thanh phan, can khoi dong lai service.
+ACB
+BID
+BSR
+CTG
+FPT
+GAS
+GVR
+HDB
+HPG
+LPB
+MBB
+MCH
+MSN
+MWG
+SAB
+SHB
+SSB
+SSI
+STB
+TCB
+TCX
+VCB
+VHM
+VIB
+VIC
+VJC
+VNM
+VPB
+VPL
+VRE

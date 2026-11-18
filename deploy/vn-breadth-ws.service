@@ -1,0 +1,17 @@
+[Unit]
+Description=VN-Breadth VPBankS NEO WebSocket Collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/neo-api-project
+ExecStart=/root/neo-api-project/.venv/bin/python -m src.data.ws_collector
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=15
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
