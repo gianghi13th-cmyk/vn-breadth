@@ -85,3 +85,71 @@ def multi_session_divergence(points, min_sessions=5):
         "message": ("Diễn biến chỉ số và Breadth Ratio ngược chiều giữa hai đầu cửa sổ."
                     if diverged else "Chưa phát hiện hai biến ngược chiều giữa hai đầu cửa sổ."),
     }
+
+
+def net_breadth(advances, declines, unchanged):
+    """(Advances - declines) / (advances + declines + unchanged) * 100.
+
+    Unlike Breadth Ratio, unchanged names are included in the denominator.
+    Missing or negative counts and a zero denominator yield None.
+    """
+    values = [finite(v) for v in (advances, declines, unchanged)]
+    if any(v is None or v < 0 for v in values):
+        return None
+    total = sum(values)
+    return 100.0 * (values[0] - values[1]) / total if total else None
+
+
+def liquidity_change(current_total_value, previous_total_value):
+    """Percentage change of FINAL cumulative traded VALUE vs prior complete day.
+
+    Never compare a live intraday cumulative value with a previous full day.
+    Caller must verify both session-coverage proxies and choose daily last rows.
+    """
+    current, previous = finite(current_total_value), finite(previous_total_value)
+    if current is None or previous is None or current < 0 or previous <= 0:
+        return None
+    return 100.0 * (current - previous) / previous
+
+
+def session_is_well_covered(row):
+    """Conservative proxy for one index having near-full trading-session coverage.
+
+    This is only a time/count heuristic, NOT a guarantee of completeness.
+    Caller must supply first_minute, last_minute and snapshot_count.
+    """
+    try:
+        count = int(row.get("snapshot_count", 0))
+        first = str(row.get("first_minute") or "")[11:16]
+        last = str(row.get("last_minute") or "")[11:16]
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return count >= 140 and bool(first) and first <= "09:30" and last >= "14:45"
+
+
+def cumulative_ad_series(rows, max_sessions=10):
+    """A-D line based ONLY on supplied full-session-coverage daily observations.
+
+    Oldest-first result, rebased to zero immediately before the earliest retained
+    complete session; not a lifetime index-wide A/D line. Missing days are NOT
+    filled or fabricated. Rows require complete_session=True.
+    """
+    if max_sessions < 1:
+        raise ValueError("max_sessions must be >= 1")
+    by_day = {}
+    for row in rows:
+        if row.get("complete_session") is not True:
+            continue
+        day = str(row.get("trading_date") or "")
+        diff = ad_difference(row.get("advances"), row.get("declines"))
+        if day and diff is not None:
+            by_day[day] = diff
+    result = []
+    running = 0
+    for day in sorted(by_day)[-max_sessions:]:
+        running += by_day[day]
+        result.append({
+            "trading_date": day, "ad_difference": by_day[day],
+            "ad_line": running,
+        })
+    return result
