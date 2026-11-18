@@ -11,6 +11,9 @@ from io import BytesIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from src.analytics.ws_breadth_analysis import (net_breadth, liquidity_change,
+    session_is_well_covered, cumulative_ad_series)
+
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
@@ -207,12 +210,14 @@ def build_pdf_report(*, index_code: str, trading_date: str, index_rows: list[dic
               P(f'Mốc nguồn cuối cùng: {last.get("source_ts", "không rõ")}. Mốc nhận: {last.get("received_at", "không rõ")}.', 'small'),
               P('Dữ liệu chỉ số được lấy từ bản tin Avro schema 2 của VPBankS NEO Market Stream và lưu SQLite. Số liệu trong báo cáo là quan sát cuối cùng của khoảng thời gian thu thập, KHÔNG được mặc định là giá đóng cửa.', 'small'),
               P('04. So sánh qua các phiên đã lưu','h')]
-    hist = sorted(history_rows,key=lambda x:str(x.get('trading_date','')))
+    hist = sorted((r for r in history_rows if str(r.get('trading_date', '')) <= trading_date),
+                  key=lambda x: str(x.get('trading_date', '')))
+    hist_complete = [r for r in hist if session_is_well_covered(r)]
     last_hist = hist[-10:]
-    if len(hist) < 5:
-        story.append(P(f'Chỉ có {len(hist)} ngày có dữ liệu được chọn: chưa đủ tối thiểu 5 phiên để kết luận phân kỳ đa phiên.'))
+    if len(hist_complete) < 5:
+        story.append(P(f'Chỉ có {len(hist_complete)} ngày đạt độ phủ thời gian sơ bộ: chưa đủ 5 phiên để đối chiếu phân kỳ đa phiên.'))
     else:
-        valid = hist[-5:]
+        valid = hist_complete[-5:]
         p0,p1= valid[0],valid[-1]
         x0,x1 = _float(p0.get('index_value')),_float(p1.get('index_value'))
         b0,b1 = _breadth(p0),_breadth(p1)
@@ -254,8 +259,40 @@ def build_pdf_report(*, index_code: str, trading_date: str, index_rows: list[dic
         t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),BLUE),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#F5F8FA')]),
                                ('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5),('VALIGN',(0,0),(-1,-1),'TOP')]))
         story.append(t)
-    story += [P('06. Phương pháp và giới hạn','h'),
-              P('Breadth Ratio = A / (A + D) x 100%; A - D = số mã tăng - số mã giảm. Mã đứng giá không tham gia mẫu số.'),
+    # Extra diagnostics share the exact same daily coverage rule as the dashboard.
+    nb = net_breadth(last.get('advances'), last.get('declines'), last.get('no_change'))
+    ad_points = cumulative_ad_series(
+        [dict(r, complete_session=True) for r in hist_complete], max_sessions=10
+    )
+    lc = None
+    previous_day = None
+    if len(hist_complete) >= 2:
+        previous_day = hist_complete[-2].get('trading_date')
+        lc = liquidity_change(hist_complete[-1].get('total_value'),
+                              hist_complete[-2].get('total_value'))
+    story += [P('06. Chỉ báo tài chính mở rộng', 'h'),
+              P('Net Breadth (%): ' + (_num(nb, 2) + '%' if nb is not None else 'N/A') +
+                '. Công thức: (tăng - giảm) / (tăng + giảm + đứng giá) x 100%.')]
+    if ad_points:
+        story.append(P(f'A/D Line: {ad_points[-1]["ad_line"]:+,d} mã tích lũy qua {len(ad_points)} phiên '
+                       'đạt độ phủ trong tối đa 10 phiên gần nhất. Gốc đặt bằng 0 trước phiên đầu của cửa sổ.'))
+        if len(ad_points) >= 2:
+            chart_data = [{'minute_bucket': x['trading_date'], 'ad_line': x['ad_line']}
+                          for x in ad_points]
+            chart = _chart(chart_data, 'ad_line', 'A/D Line trên các phiên đủ độ phủ')
+            chart.scale(doc.width / 490, 1)
+            chart.width = doc.width
+            story += [chart, Spacer(1, 5)]
+    else:
+        story.append(P('A/D Line: N/A vì chưa có phiên đạt độ phủ sơ bộ.'))
+    story.append(P('Biến động giá trị giao dịch so với phiên trước: ' +
+                   (_num(lc, 2) + '%' if lc is not None else 'N/A') +
+                   (f' (đối chiếu phiên {previous_day}).' if previous_day else '.') +
+                   ' Chỉ sử dụng quan sát cuối của hai phiên đạt độ phủ; không so cuối phiên với giữa phiên.'))
+    story.append(P('Phiên đủ độ phủ sơ bộ: ít nhất 140 snapshot/chỉ số, mốc đầu không muộn hơn 09:30 và '
+                   'mốc cuối không sớm hơn 14:45. Đây là tiêu chí kỹ thuật ước lượng, không bảo đảm mọi phút đều đủ.', 'small'))
+    story += [P('07. Phương pháp và giới hạn','h'),
+              P('Breadth Ratio = A / (A + D) x 100%; A - D = số mã tăng - số mã giảm. Mã đứng giá không tham gia mẫu số. Net Breadth bao gồm cả mã đứng giá trong mẫu số; khi mẫu số bằng 0, kết quả N/A.'),
               P('Lệch pha tức thời: dấu của % thay đổi chỉ số so với tham chiếu trái dấu với A - D. Phân kỳ đa phiên chỉ là đối chiếu xu hướng quan sát, không hàm ý quan hệ nhân quả hay khuyến nghị mua bán.'),
               P('Dữ liệu cổ phiếu stockInfo hiện ghi thời điểm collector nhận, không có timestamp nguồn trong payload. Dữ liệu chỉ số schema 2 có ngày/giờ nguồn; cần kiểm tra độ phủ, ngày nghỉ và số mã thực nhận.'),
               P('Báo cáo tạo tự động phục vụ học tập, không phải khuyến nghị đầu tư. Nguồn: VPBankS NEO API /stock-stream/broker; ứng dụng VN-Breadth.','small')]
