@@ -23,7 +23,8 @@ DB_PATH = ROOT / "data" / "vn_breadth.db"
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from src.analytics.ws_breadth_analysis import intraday_alignment, multi_session_divergence
+from src.analytics.ws_breadth_analysis import (intraday_alignment, multi_session_divergence,
+    net_breadth, liquidity_change, session_is_well_covered, cumulative_ad_series)
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -39,7 +40,10 @@ def daily_close_rows(index_code):
     return query("""
         WITH ranked AS (
           SELECT trading_date, index_code, minute_bucket, index_value,
-                 advances, declines, index_percent_change,
+                 advances, declines, no_change, total_value, index_percent_change,
+                 MIN(minute_bucket) OVER (PARTITION BY trading_date, index_code) AS first_minute,
+                 MAX(minute_bucket) OVER (PARTITION BY trading_date, index_code) AS last_minute,
+                 COUNT(*) OVER (PARTITION BY trading_date, index_code) AS snapshot_count,
                  ROW_NUMBER() OVER (
                    PARTITION BY trading_date, index_code
                    ORDER BY source_ts DESC, minute_bucket DESC
@@ -48,7 +52,8 @@ def daily_close_rows(index_code):
           WHERE index_code = ?
         )
         SELECT trading_date, minute_bucket, index_value, advances,
-               declines, index_percent_change
+               declines, no_change, total_value, index_percent_change,
+               first_minute, last_minute, snapshot_count
         FROM ranked WHERE rk=1 ORDER BY trading_date
     """, (index_code,))
 
@@ -182,6 +187,9 @@ def dashboard():
     denominator = df["advances"] + df["declines"]
     df["breadth_ratio"] = (df["advances"] / denominator.where(denominator != 0)) * 100
     df["ad_difference"] = df["advances"] - df["declines"]
+    df["net_breadth"] = df.apply(
+        lambda r: net_breadth(r["advances"], r["declines"], r["no_change"]), axis=1
+    )
     df = df.sort_values("plot_time")
     last = df.iloc[-1]
 
@@ -191,6 +199,8 @@ def dashboard():
     k3.metric("Breadth Ratio", "N/A" if pd.isna(last["breadth_ratio"]) else f'{last["breadth_ratio"]:.1f}%')
     k4.metric("A − D", "N/A" if pd.isna(last["ad_difference"]) else f'{int(last["ad_difference"]):+,d}')
 
+    st.metric("Net Breadth (%)", "N/A" if pd.isna(last["net_breadth"]) else f'{last["net_breadth"]:+.2f}%')
+    st.caption("Net Breadth = (mã tăng − mã giảm) / (mã tăng + mã giảm + mã đứng giá) × 100%.")
     st.caption(
         f"Nguồn {chosen_index}: {last['source_ts']} | "
         f"Collector nhận: {last['received_at']} | "
@@ -222,17 +232,25 @@ def dashboard():
     with chart_right:
         st.subheader("Breadth Ratio theo thời gian")
         st.plotly_chart(plot_line(df, "breadth_ratio", "Breadth Ratio", "%"), width="stretch")
+    with st.expander("Biểu đồ Net Breadth theo phút"):
+        st.plotly_chart(plot_line(df, "net_breadth", "Net Breadth", "%"), width="stretch")
 
     st.subheader("Độ rộng theo ngày và phân kỳ qua nhiều phiên")
     try:
         hist = daily_close_rows(chosen_index)
         if not hist.empty:
-            for col in ["index_value", "advances", "declines"]:
+            # Do not leak observations after the date selected by the user.
+            hist = hist.loc[hist["trading_date"] <= chosen_date].copy()
+            for col in ["index_value", "advances", "declines", "no_change", "total_value"]:
                 hist[col] = pd.to_numeric(hist[col], errors="coerce")
+            hist["complete_session"] = hist.apply(
+                lambda r: session_is_well_covered(r.to_dict()), axis=1
+            )
             denom = (hist["advances"] + hist["declines"]).replace(0, float("nan"))
             hist["breadth_ratio"] = 100 * hist["advances"] / denom
             hist = hist.dropna(subset=["index_value", "breadth_ratio"])
-            session_points = hist[["trading_date", "index_value", "breadth_ratio"]].to_dict("records")
+            complete_hist = hist.loc[hist["complete_session"]].copy()
+            session_points = complete_hist[["trading_date", "index_value", "breadth_ratio"]].to_dict("records")
             analysis = multi_session_divergence(session_points, min_sessions=5)
             if analysis["status"] == "chua_du_phien":
                 st.info(f"Đang thu thập: {analysis['sessions']}/5 phiên cho phân tích xu hướng 5 phiên. "
@@ -241,6 +259,8 @@ def dashboard():
                 st.warning("**Khác hướng giữa hai đầu 5 phiên:** " + analysis["message"])
             else:
                 st.info("**So sánh hai đầu 5 phiên:** " + analysis["message"])
+            st.caption("Phân kỳ nhiều phiên chỉ dùng các ngày đạt tiêu chí độ phủ sơ bộ (mốc đầu ≤09:30, mốc cuối ≥14:45, ≥140 snapshot/chỉ số). "
+                       "Đây không phải xác nhận dữ liệu hoàn hảo.")
             st.caption("Phân kỳ nhiều phiên hiện là phép so sánh thay đổi giữa phiên đầu và cuối trong cửa sổ 5 phiên có dữ liệu; "
                        "không phải kiểm định thống kê hay dự báo. Nếu dữ liệu ngày bị thiếu, cần xem bảng chất lượng phiên phía trên.")
             hleft, hright = st.columns(2)
@@ -248,8 +268,36 @@ def dashboard():
                 st.plotly_chart(plot_line(hist.assign(plot_time=hist["trading_date"]), "index_value", "Đóng quan sát", "Điểm"), width="stretch")
             with hright:
                 st.plotly_chart(plot_line(hist.assign(plot_time=hist["trading_date"]), "breadth_ratio", "Breadth Ratio cuối quan sát", "%"), width="stretch")
+            st.subheader("Chỉ báo tài chính mở rộng (phiên đủ độ phủ)")
+            series = cumulative_ad_series(complete_hist.to_dict("records"), max_sessions=10)
+            if series:
+                ad_hist = pd.DataFrame(series)
+                st.metric("A/D Line tích lũy (10 phiên gần nhất đủ độ phủ)",
+                          f'{int(ad_hist.iloc[-1]["ad_line"]):+,d}')
+                if len(ad_hist) >= 2:
+                    st.plotly_chart(
+                        plot_line(ad_hist.assign(plot_time=ad_hist["trading_date"]),
+                                  "ad_line", "A/D Line", "Số mã tích lũy"),
+                        width="stretch"
+                    )
+                else:
+                    st.info("Cần từ 2 phiên đủ độ phủ để vẽ A/D Line theo thời gian.")
+                st.caption("A/D Line cộng (mã tăng − mã giảm) tại quan sát cuối của mỗi phiên đủ độ phủ; "
+                           "đặt gốc bằng 0 trước phiên đầu trong tối đa 10 phiên đang giữ.")
+            else:
+                st.info("A/D Line: chưa có phiên đạt độ phủ sơ bộ.")
+            if len(complete_hist) >= 2:
+                current, previous = complete_hist.iloc[-1], complete_hist.iloc[-2]
+                lc = liquidity_change(current["total_value"], previous["total_value"])
+                st.metric("Biến động giá trị giao dịch so với phiên trước",
+                          "N/A" if lc is None else f"{lc:+.2f}%")
+                st.caption(f"So sánh hai quan sát cuối của phiên đủ độ phủ "
+                           f'{previous["trading_date"]} và {current["trading_date"]}; '
+                           "không so dữ liệu giữa phiên với cuối phiên.")
+            else:
+                st.info("Biến động thanh khoản: cần 2 phiên đủ độ phủ có giá trị giao dịch hợp lệ.")
             with st.expander("Bảng tổng hợp cuối quan sát theo ngày"):
-                st.dataframe(hist.rename(columns={"trading_date":"Ngày", "minute_bucket":"Phút nguồn", "index_value":"Điểm", "advances":"Tăng", "declines":"Giảm", "breadth_ratio":"Breadth Ratio (%)"}), hide_index=True, width="stretch")
+                st.dataframe(hist.rename(columns={"trading_date":"Ngày", "minute_bucket":"Phút nguồn", "index_value":"Điểm", "advances":"Tăng", "declines":"Giảm", "breadth_ratio":"Breadth Ratio (%)", "complete_session":"Đạt độ phủ sơ bộ"}), hide_index=True, width="stretch")
     except (sqlite3.Error, ValueError) as exc:
         st.warning(f"Không dựng được biểu đồ lịch sử: {exc}")
 
@@ -371,7 +419,10 @@ def dashboard():
         st.subheader("Xuất báo cáo phân tích PDF")
         st.caption("PDF dùng dữ liệu đã lưu, kèm nguồn, thời gian, biểu đồ, phương pháp và cảnh báo độ phủ. Không suy đoán đủ 5 phiên khi chưa đủ.")
         from src.reports.pdf_report import build_pdf_report
-        report_history = daily_close_rows(chosen_index).to_dict('records')
+        report_history_df = daily_close_rows(chosen_index)
+        report_history = report_history_df.loc[
+            report_history_df["trading_date"] <= chosen_date
+        ].to_dict("records") if not report_history_df.empty else []
         catalog_info = {"expected": expected_count, "as_of": universe_day, "source": source}
         pdf_bytes = build_pdf_report(index_code=chosen_index, trading_date=chosen_date,
                                      index_rows=df.to_dict('records'), history_rows=report_history,
