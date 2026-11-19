@@ -40,7 +40,7 @@ class PurpleThemeTests(unittest.TestCase):
 
     def test_backend_still_uses_real_data_and_pdf(self):
         self.assertIn('src.reports.pdf_sections', self.dashboard)
-        self.assertIn('data/vn_breadth.db', self.dashboard)
+        self.assertIn('DB_PATH = ROOT / "data" / "vn_breadth.db"', self.dashboard)
         self.assertIn('ws_stock_snapshots', self.dashboard)
         self.assertIn('st.download_button', self.dashboard)
 
