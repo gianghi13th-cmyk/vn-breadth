@@ -417,19 +417,46 @@ def dashboard():
                                file_name=f"vn_breadth_{group_choice}_{chosen_date}.csv", mime="text/csv")
 
         st.subheader("Xuất báo cáo phân tích PDF")
-        st.caption("PDF dùng dữ liệu đã lưu, kèm nguồn, thời gian, biểu đồ, phương pháp và cảnh báo độ phủ. Không suy đoán đủ 5 phiên khi chưa đủ.")
-        from src.reports.pdf_report import build_pdf_report
+        st.caption(
+            "Chọn xuất toàn bộ hoặc theo từng phần. Báo cáo lấy dữ liệu SQLite "
+            "của ngày/chỉ số/nhóm cổ phiếu đang chọn và ghi rõ các giới hạn chất lượng."
+        )
+        report_options = {
+            "Báo cáo tổng hợp (toàn bộ)": "full",
+            "1. Tổng quan thị trường và cảnh báo": "overview",
+            "2. Chỉ báo tài chính và độ rộng": "indicators",
+            "3. Lịch sử 5–10 phiên": "history",
+            "4. Cổ phiếu và chất lượng dữ liệu": "stocks",
+        }
+        report_label = st.selectbox(
+            "Nội dung PDF cần xuất",
+            list(report_options), key="ws_report_section"
+        )
+        report_section = report_options[report_label]
+        if report_section in ("history", "indicators"):
+            st.caption(
+                "Phân tích nhiều phiên chỉ dùng ngày đạt độ phủ thời gian sơ bộ. "
+                "Nếu chưa đủ phiên, PDF sẽ giải thích thay vì tạo kết luận giả."
+            )
+        from src.reports.pdf_sections import build_section_pdf
         report_history_df = daily_close_rows(chosen_index)
         report_history = report_history_df.loc[
             report_history_df["trading_date"] <= chosen_date
         ].to_dict("records") if not report_history_df.empty else []
         catalog_info = {"expected": expected_count, "as_of": universe_day, "source": source}
-        pdf_bytes = build_pdf_report(index_code=chosen_index, trading_date=chosen_date,
-                                     index_rows=df.to_dict('records'), history_rows=report_history,
-                                     stock_rows=pdf_stock_rows, membership=catalog_info)
-        st.download_button("📄 Tải báo cáo phân tích PDF", data=pdf_bytes,
-                           file_name=f"VN_Breadth_{chosen_index}_{chosen_date}.pdf",
-                           mime="application/pdf", key=f"ws_pdf_{chosen_date}_{chosen_index}_{group_choice}")
+        pdf_bytes = build_section_pdf(
+            section=report_section,
+            index_code=chosen_index, trading_date=chosen_date,
+            index_rows=df.to_dict("records"), history_rows=report_history,
+            stock_rows=pdf_stock_rows, membership=catalog_info
+        )
+        st.download_button(
+            "📄 Tải PDF: " + report_label,
+            data=pdf_bytes,
+            file_name=f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}.pdf",
+            mime="application/pdf",
+            key=f"ws_pdf_{chosen_date}_{chosen_index}_{group_choice}_{report_section}"
+        )
     except (sqlite3.Error, ValueError, RuntimeError, ImportError, OSError) as exc:
         st.error(f"Không chuẩn bị được bảng cổ phiếu / báo cáo PDF: {exc}")
 
