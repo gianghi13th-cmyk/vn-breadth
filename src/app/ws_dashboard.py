@@ -95,6 +95,23 @@ def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
     return fig
 
 
+def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
+    """Categorical session dates: never display microsecond ticks for one-day data."""
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=df["trading_date"].astype(str), y=df[column],
+        name=label, mode="lines+markers",
+        line={"width": 2}, marker={"size": 7},
+    ))
+    fig.update_layout(
+        height=315, margin={"l": 12, "r": 12, "t": 18, "b": 12},
+        xaxis_title="Ngày giao dịch", yaxis_title=unit,
+        hovermode="x unified", showlegend=False,
+    )
+    fig.update_xaxes(type="category")
+    return fig
+
+
 @st.fragment(run_every="30s")
 def dashboard():
     st.title("VN-Breadth | Dữ liệu WebSocket")
@@ -263,11 +280,20 @@ def dashboard():
                        "Đây không phải xác nhận dữ liệu hoàn hảo.")
             st.caption("Phân kỳ nhiều phiên hiện là phép so sánh thay đổi giữa phiên đầu và cuối trong cửa sổ 5 phiên có dữ liệu; "
                        "không phải kiểm định thống kê hay dự báo. Nếu dữ liệu ngày bị thiếu, cần xem bảng chất lượng phiên phía trên.")
-            hleft, hright = st.columns(2)
-            with hleft:
-                st.plotly_chart(plot_line(hist.assign(plot_time=hist["trading_date"]), "index_value", "Đóng quan sát", "Điểm"), width="stretch")
-            with hright:
-                st.plotly_chart(plot_line(hist.assign(plot_time=hist["trading_date"]), "breadth_ratio", "Breadth Ratio cuối quan sát", "%"), width="stretch")
+            if len(hist) >= 2:
+                hleft, hright = st.columns(2)
+                with hleft:
+                    st.plotly_chart(
+                        plot_daily_line(hist, "index_value", "Điểm cuối quan sát", "Điểm"),
+                        width="stretch"
+                    )
+                with hright:
+                    st.plotly_chart(
+                        plot_daily_line(hist, "breadth_ratio", "Breadth Ratio cuối quan sát", "%"),
+                        width="stretch"
+                    )
+            else:
+                st.info("Mới có 1 ngày dữ liệu: chưa đủ ít nhất 2 ngày để vẽ xu hướng nhiều phiên.")
             st.subheader("Chỉ báo tài chính mở rộng (phiên đủ độ phủ)")
             series = cumulative_ad_series(complete_hist.to_dict("records"), max_sessions=10)
             if series:
