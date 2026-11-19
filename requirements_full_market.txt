@@ -5,3 +5,7 @@ reportlab>=4,<5
 streamlit>=1.35
 pandas>=2
 plotly>=5
+
+# NEO REST authentication and universe refresh
+requests>=2.31,<3
+python-dotenv>=1,<2
