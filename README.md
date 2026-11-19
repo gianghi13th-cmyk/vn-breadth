@@ -1,0 +1,127 @@
+# VN-Breadth
+
+**Phân tích độ rộng và nhận diện lệch pha thị trường chứng khoán Việt Nam** dựa trên VPBankS NEO API.
+
+> Nguyên mẫu phục vụ học tập và nghiên cứu; **không phải công cụ dự báo giá hoặc khuyến nghị đầu tư**. Không gửi lệnh giao dịch thật.
+
+## Vấn đề và người dùng
+
+Người dùng mục tiêu: người học tài chính và nhà đầu tư cá nhân muốn kiểm tra liệu biến động VNINDEX/VN30 có được số lượng cổ phiếu tăng/giảm ủng hộ hay không. VN-Breadth bổ sung chỉ báo tài chính và giải thích thay vì chỉ hiển thị bảng giá.
+
+## Luồng dữ liệu
+
+```text
+VPBankS NEO Market Stream (WebSocket, Avro)
+  -> src/data/ws_collector.py
+  -> SQLite: data/vn_breadth.db  [không đưa lên GitHub]
+  -> src/analytics/ws_breadth_analysis.py
+  -> Streamlit: src/app/ws_dashboard.py
+  -> Báo cáo PDF: src/reports/pdf_report.py + pdf_sections.py
+
+VPBankS NEO REST (chỉ để tra danh sách thành phần VNINDEX/VN30)
+  -> src/data/neo_universe.py
+  -> ws_universe_membership (phân biệt danh sách đăng ký và mã thực nhận)
+
+systemd vn-breadth-retention.timer -> src/data/ws_retention.py
+  -> tổng hợp theo ngày -> giữ chi tiết 10 phiên gần nhất
+```
+
+### Trường dữ liệu quan trọng
+
+- Chỉ số: `index_value` (điểm), `index_percent_change` (% so tham chiếu), `advances`, `declines`, `no_change` (số mã), `total_value` (đồng, giá trị giao dịch lũy kế), `source_ts` và `received_at` (UTC+7).
+- Cổ phiếu: `symbol`, `close_price`, `percent_price_change`, `total_trading_volume`, `foreign_net_value`, `received_at` (thời điểm collector nhận, không nhất thiết là thời điểm khớp lệnh).
+- Dữ liệu tổng hợp: `ws_daily_index_summary`, `ws_daily_stock_summary` do timer cập nhật sau phiên. **Giá trị cuối ghi nhận không tự động được coi là giá đóng cửa chính thức.**
+
+### Chỉ báo tài chính
+
+1. Breadth Ratio = số mã tăng / (số mã tăng + số mã giảm) × 100%.
+2. A–D Difference = số mã tăng − số mã giảm.
+3. Net Breadth = (số mã tăng − số mã giảm) / (tăng + giảm + đứng giá) × 100%.
+4. A/D Line = cộng dồn A–D cuối mỗi phiên đủ độ phủ trong cửa sổ tối đa 10 phiên (đặt gốc 0 trước phiên đầu).
+5. Liquidity Change = % biến động **giá trị giao dịch lũy kế cuối phiên** giữa hai phiên cùng đạt độ phủ sơ bộ, không so với giữa phiên.
+6. Lệch pha: dấu biến động chỉ số so tham chiếu trái dấu A–D (tức thời); hoặc mức thay đổi điểm chỉ số và Breadth Ratio trái dấu giữa hai đầu cửa sổ ít nhất 5 phiên đạt độ phủ sơ bộ. Đây là **quy tắc mô tả, không phải kiểm định thống kê hoặc dự báo**.
+
+Các hàm phân tích có xử lý mẫu số 0, dữ liệu thiếu và giá trị không hợp lệ. Độ phủ phiên hiện dùng quy tắc kiểm tra kỹ thuật sơ bộ, **không bảo đảm tất cả phút đều có dữ liệu**.
+
+## Yêu cầu và cài đặt
+
+- Python 3.12 (hoặc phiên bản tương thích với dependencies); Linux/Ubuntu cho dịch vụ systemd.
+- Quyền VPBankS NEO API và IP whitelist phù hợp với tài khoản được cấp quyền.
+- Không commit `.env`, JWT, cơ sở dữ liệu hoặc backup.
+
+```bash
+cd /root/neo-api-project
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements_full_market.txt
+```
+
+Tạo `.env` riêng từ `.env.example` và nhập thông tin được VPBankS cấp, giữ file này chỉ trên máy chủ. **Không sao chép credential vào repository hoặc video demo.**
+
+### Chạy Dashboard
+
+```bash
+.venv/bin/python -m streamlit run src/app/ws_dashboard.py \
+  --server.address 127.0.0.1 --server.port 8502 --server.headless true
+```
+
+Sử dụng VS Code Remote SSH / chuyển tiếp cổng 8502, rồi truy cập `http://localhost:8502`. Không mở cổng này ra Internet công khai khi chưa có xác thực và HTTPS.
+
+### Thu thập nền (triển khai VPS hiện có)
+
+```bash
+systemctl status vn-breadth-ws.service --no-pager
+journalctl -u vn-breadth-ws.service -n 40 --no-pager
+systemctl list-timers --all vn-breadth-retention.timer
+journalctl -u vn-breadth-retention.service -n 25 --no-pager
+```
+
+Collector theo lịch thứ Hai–thứ Sáu, 08:55–15:10 giờ Việt Nam; bộ retention chạy lúc 16:30, giữ chi tiết 10 phiên **có đủ hai chuỗi chỉ số**, lưu tổng hợp ngày và nén bản ghi chi tiết hết hạn. Không xóa database trong khi đang thu thập.
+
+Chạy retention **kiểm tra không ghi dữ liệu**:
+
+```bash
+.venv/bin/python -m src.data.ws_retention --sessions 10
+```
+
+### Xuất báo cáo PDF từ web
+
+Tại mục **Xuất báo cáo phân tích PDF**, chọn:
+- Báo cáo tổng hợp (toàn bộ).
+- Tổng quan thị trường và cảnh báo.
+- Chỉ báo tài chính và độ rộng.
+- Lịch sử 5–10 phiên.
+- Cổ phiếu và chất lượng dữ liệu.
+
+Tất cả đều dùng **ngày/chỉ số/nhóm cổ phiếu đang chọn**, hiển thị rõ dữ liệu chưa đủ. Các PDF tự động này **không thay thế báo cáo cuối kỳ 8–12 trang** có kiến trúc, phương pháp, kiểm thử và phân tích kết quả.
+
+### Kiểm thử
+
+```bash
+.venv/bin/python -m compileall -q src
+.venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Một số kiểm thử có thể cần cấu hình và thư viện ngoài. Khi kiểm thử môi trường VPS, không in JWT, username/password hoặc bản ghi tài khoản riêng.
+
+## Tệp chính
+
+| Đường dẫn | Vai trò |
+|---|---|
+| `src/data/ws_collector.py` | Kết nối WebSocket, giải mã Avro, ghi SQLite |
+| `src/data/neo_universe.py` | Danh sách VNINDEX/VN30 theo NEO REST |
+| `src/data/ws_retention.py` | Tổng hợp ngày và vòng đời dữ liệu |
+| `src/analytics/ws_breadth_analysis.py` | Công thức và nhận diện lệch pha |
+| `src/app/ws_dashboard.py` | Giao diện dữ liệu WebSocket, bộ lọc, CSV, PDF |
+| `src/reports/pdf_sections.py` | Báo cáo PDF theo từng phần |
+| `src/reports/pdf_report.py` | Báo cáo PDF tổng hợp |
+| `tests/` | Kiểm thử độc lập |
+| `docs/` | Hướng dẫn triển khai |
+
+## Hạn chế và nguyên tắc khoa học
+
+- Lịch sử ít phiên không đủ căn cứ để ước lượng khả năng dự báo; **không trình bày tín hiệu như tiên đoán**.
+- Thành phần VNINDEX/VN30 có thể thay đổi; số mã được đăng ký không đồng nghĩa mã đã phát bản tin và lưu dữ liệu.
+- Dữ liệu đầu ngày, cuối ngày, nguồn WebSocket và chất lượng các phút phải được kiểm tra; đặc biệt ngày thu thập một phần không đủ điều kiện so sánh thanh khoản cuối phiên.
+- Không cộng dồn các `total_value` của snapshot; đây đã là số lũy kế.
+- Khi giao dịch ít, một số mã không có bản tin, không đồng nghĩa mã không giao dịch.
+- Trước khi nộp: thu thập và kiểm chứng >=5 phiên (ưu tiên 10), chạy tests, ghi log và hình ảnh bằng chứng, thực hiện video demo, viết báo cáo độc lập và cung cấp nguồn dữ liệu/phương pháp.
