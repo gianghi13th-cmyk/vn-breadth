@@ -25,6 +25,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from src.analytics.ws_breadth_analysis import (intraday_alignment, multi_session_divergence,
     net_breadth, liquidity_change, session_is_well_covered, cumulative_ad_series)
+from src.app.purple_theme import (
+    setup_theme, render_header, render_feature_cards, render_footer, section_anchor,
+)
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -59,8 +62,10 @@ def daily_close_rows(index_code):
 
 
 st.set_page_config(
-    page_title="VN-Breadth | WebSocket", page_icon="📊", layout="wide"
+    page_title="VN-Breadth | Phân tích độ rộng", page_icon="💜",
+    layout="wide", initial_sidebar_state="collapsed"
 )
+setup_theme()
 
 
 def query(sql: str, params: tuple = ()) -> pd.DataFrame:
@@ -85,12 +90,15 @@ def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=df["plot_time"], y=df[column], name=label,
-        mode="lines+markers", line={"width": 2}, marker={"size": 4}
+        mode="lines+markers", line={"width": 2.6, "color": "#6E2A91"},
+        marker={"size": 4, "color": "#FF792D"}
     ))
     fig.update_layout(
         height=340, margin={"l": 12, "r": 12, "t": 18, "b": 12},
         xaxis_title="Giờ Việt Nam", yaxis_title=unit,
-        hovermode="x unified", showlegend=False
+        hovermode="x unified", showlegend=False,
+        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
+        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"},
     )
     return fig
 
@@ -101,12 +109,15 @@ def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
     fig.add_trace(go.Scatter(
         x=df["trading_date"].astype(str), y=df[column],
         name=label, mode="lines+markers",
-        line={"width": 2}, marker={"size": 7},
+        line={"width": 2.6, "color": "#6E2A91"},
+        marker={"size": 7, "color": "#FF792D"},
     ))
     fig.update_layout(
         height=315, margin={"l": 12, "r": 12, "t": 18, "b": 12},
         xaxis_title="Ngày giao dịch", yaxis_title=unit,
         hovermode="x unified", showlegend=False,
+        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
+        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"},
     )
     fig.update_xaxes(type="category")
     return fig
@@ -114,10 +125,12 @@ def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
 
 @st.fragment(run_every="30s")
 def dashboard():
-    st.title("VN-Breadth | Dữ liệu WebSocket")
+    render_header()
+    render_feature_cards()
     st.caption(
         "Nguồn: VPBankS NEO Market Stream → Avro → SQLite. "
-        "Trang đọc dữ liệu đã lưu, tự tải lại mỗi 30 giây khi đang mở."
+        "Dữ liệu trên trang tự làm mới mỗi 30 giây khi trang đang mở; "
+        "mỗi ngày chỉ có dữ liệu thực tế đã lưu, không mô phỏng số liệu."
     )
     if not DB_PATH.is_file():
         st.error(f"Chưa thấy SQLite tại: {DB_PATH}")
@@ -155,6 +168,7 @@ def dashboard():
         "Mục tiêu nghiên cứu: >=5 phiên, ưu tiên >=10 phiên. "
         "Không đánh đồng số bản ghi với số phiên; phiên thiếu dữ liệu được đánh dấu."
     )
+    section_anchor("vn-chat-luong", "CHẤT LƯỢNG DỮ LIỆU")
     with st.expander("Chất lượng dữ liệu theo phiên", expanded=(n_covered == 0)):
         coverage = daily[["trading_date", "indices", "snapshots", "first_minute", "last_minute", "coverage_proxy"]].copy()
         coverage["coverage_proxy"] = coverage["coverage_proxy"].map({True: "Ước lượng đủ", False: "Chưa đủ / cần rà soát"})
@@ -210,6 +224,7 @@ def dashboard():
     df = df.sort_values("plot_time")
     last = df.iloc[-1]
 
+    section_anchor("vn-tong-quan", "TỔNG QUAN THỊ TRƯỜNG")
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Điểm chỉ số", number(last["index_value"]))
     k2.metric("Biến động so với tham chiếu", "N/A" if pd.isna(last["index_percent_change"]) else f'{last["index_percent_change"]:+.2f}%')
@@ -242,6 +257,7 @@ def dashboard():
     except (ValueError, TypeError):
         pass
 
+    section_anchor("vn-du-lieu", "DỮ LIỆU THEO THỜI GIAN")
     chart_left, chart_right = st.columns(2)
     with chart_left:
         st.subheader("Diễn biến điểm chỉ số")
@@ -252,6 +268,7 @@ def dashboard():
     with st.expander("Biểu đồ Net Breadth theo phút"):
         st.plotly_chart(plot_line(df, "net_breadth", "Net Breadth", "%"), width="stretch")
 
+    section_anchor("vn-lich-su", "LỊCH SỬ 5–10 PHIÊN")
     st.subheader("Độ rộng theo ngày và phân kỳ qua nhiều phiên")
     try:
         hist = daily_close_rows(chosen_index)
@@ -294,6 +311,7 @@ def dashboard():
                     )
             else:
                 st.info("Mới có 1 ngày dữ liệu: chưa đủ ít nhất 2 ngày để vẽ xu hướng nhiều phiên.")
+            section_anchor("vn-chi-bao", "CHỈ BÁO TÀI CHÍNH")
             st.subheader("Chỉ báo tài chính mở rộng (phiên đủ độ phủ)")
             series = cumulative_ad_series(complete_hist.to_dict("records"), max_sessions=10)
             if series:
@@ -327,18 +345,24 @@ def dashboard():
     except (sqlite3.Error, ValueError) as exc:
         st.warning(f"Không dựng được biểu đồ lịch sử: {exc}")
 
+    section_anchor("vn-do-rong", "ĐỘ RỘNG THỊ TRƯỜNG")
     st.subheader("Số mã tăng, giảm và đứng giá")
     counts = go.Figure()
     for field, name in (("advances", "Tăng"), ("declines", "Giảm"), ("no_change", "Đứng giá")):
-        counts.add_trace(go.Bar(x=df["plot_time"], y=df[field], name=name))
+        palette = {"advances": "#7D43A1", "declines": "#D64E64", "no_change": "#FF9B52"}
+        counts.add_trace(go.Bar(x=df["plot_time"], y=df[field], name=name,
+                                marker_color=palette[field]))
     counts.update_layout(
         height=330, barmode="group", hovermode="x unified",
         margin={"l": 12, "r": 12, "t": 18, "b": 12},
-        xaxis_title="Giờ Việt Nam", yaxis_title="Số mã"
+        xaxis_title="Giờ Việt Nam", yaxis_title="Số mã",
+        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
+        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"}
     )
     st.plotly_chart(counts, width="stretch")
     st.caption("Công thức: Breadth Ratio = A / (A + D) × 100%; A − D = số mã tăng − số mã giảm. Mã đứng giá không nằm trong mẫu số.")
 
+    section_anchor("vn-thanh-khoan", "THANH KHOẢN & DỮ LIỆU GỐC")
     st.subheader("Thanh khoản và dữ liệu gốc")
     tv = as_float(last["total_value"])
     st.metric("Giá trị giao dịch tích lũy", "N/A" if tv is None else f"{tv / 1e9:,.2f} tỷ đồng")
@@ -353,6 +377,7 @@ def dashboard():
     })
     st.dataframe(shown.iloc[::-1], hide_index=True, width="stretch")
 
+    section_anchor("vn-co-phieu", "CỔ PHIẾU THEO RỔ CHỈ SỐ")
     st.subheader("Cổ phiếu thuộc VNINDEX / VN30 theo WebSocket")
     st.caption("Nguồn danh sách: NEO /stock/stockDetailByIndex. Mã VN30 là nhóm con của VNINDEX; một mã chỉ subscribe một lần.")
     try:
@@ -442,6 +467,7 @@ def dashboard():
             st.download_button("Xuất bảng cổ phiếu CSV", data=stocks_shown.to_csv(index=False).encode("utf-8-sig"),
                                file_name=f"vn_breadth_{group_choice}_{chosen_date}.csv", mime="text/csv")
 
+        section_anchor("vn-pdf", "TẢI BÁO CÁO")
         st.subheader("Xuất báo cáo phân tích PDF")
         st.caption(
             "Chọn xuất toàn bộ hoặc theo từng phần. Báo cáo lấy dữ liệu SQLite "
@@ -491,6 +517,7 @@ def dashboard():
         "Các ngày thiếu giờ đầu/cuối được đánh dấu; 10-11h sáng không đồng nghĩa dữ liệu đóng cửa. "
         "StockInfo dùng thời điểm máy nhận vì feed chưa cung cấp giờ nguồn."
     )
+    render_footer()
 
 
 dashboard()
