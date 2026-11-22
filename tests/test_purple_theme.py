@@ -36,7 +36,8 @@ class PurpleThemeTests(unittest.TestCase):
             "home", "overview", "market", "indicators", "history",
             "stocks", "reports", "quality", "support",
         })
-        self.assertIn('href="?page={key}"', self.theme)
+        self.assertIn('href="{href}"', self.theme)
+        self.assertIn('href="{page_url(key, mode)}"', self.theme)
         self.assertIn('st.query_params.get("page", "home")', self.dashboard)
         self.assertNotIn('href="#vn-', self.theme)
         self.assertNotIn('section_anchor(', self.dashboard)
@@ -92,6 +93,64 @@ class PurpleThemeTests(unittest.TestCase):
             self.assertEqual(markup.count('target="_self"'), 4)
             for page in ("overview", "market", "indicators", "stocks"):
                 self.assertIn(f'href="?page={page}"', markup)
+
+    def test_svg_elements_replace_keyboard_icons(self):
+        from src.app.purple_theme import (
+            PAGES, PAGE_ICONS, icon_svg, render_header, render_feature_cards,
+        )
+        self.assertEqual(set(PAGE_ICONS), {key for key, _ in PAGES})
+        for key in PAGE_ICONS:
+            with self.subTest(page=key):
+                artwork = icon_svg(PAGE_ICONS[key])
+                self.assertIn("<svg", artwork)
+                self.assertIn("<path", artwork)
+                self.assertIn('aria-hidden="true"', artwork)
+
+        with patch("src.app.purple_theme.st.html") as html:
+            render_header(mode="dark")
+            markup = html.call_args.args[0]
+            self.assertGreaterEqual(markup.count("<svg"), len(PAGES) + 1)
+            self.assertIn("Chế độ sáng", markup)
+
+        with patch("src.app.purple_theme.st.html") as html:
+            render_feature_cards(mode="light")
+            markup = html.call_args.args[0]
+            self.assertEqual(markup.count('class="vb-feature"'), 4)
+            self.assertEqual(markup.count('class="vb-feature-icon"'), 4)
+            self.assertEqual(markup.count("<svg"), 4)
+
+    def test_theme_switch_preserves_route_and_mode(self):
+        from src.app.purple_theme import (
+            normalise_theme, page_url, render_header, setup_theme,
+        )
+        self.assertEqual(normalise_theme("dark"), "dark")
+        self.assertEqual(normalise_theme("light"), "light")
+        self.assertEqual(normalise_theme("unexpected"), "light")
+        self.assertEqual(page_url("reports", "dark"), "?page=reports&amp;theme=dark")
+
+        with patch("src.app.purple_theme.st.html") as html:
+            render_header(page="market", mode="dark")
+            rendered = html.call_args.args[0]
+            self.assertIn('href="?page=market&amp;theme=light"', rendered)
+            self.assertIn('href="?page=reports&amp;theme=dark"', rendered)
+            self.assertIn('aria-current="page"', rendered)
+
+        with patch("src.app.purple_theme.st.markdown") as markdown:
+            setup_theme("light")
+            self.assertEqual(markdown.call_count, 2)
+        with patch("src.app.purple_theme.st.markdown") as markdown:
+            setup_theme("dark")
+            self.assertEqual(markdown.call_count, 3)
+
+    def test_hero_diagram_is_decorative_and_ctas_are_real(self):
+        from src.app.purple_theme import render_home_hero
+        with patch("src.app.purple_theme.st.html") as html:
+            render_home_hero(mode="dark")
+            rendered = html.call_args.args[0]
+            self.assertIn('class="vb-illustration"', rendered)
+            self.assertIn("ĐỒ THỊ MINH HỌA", rendered)
+            self.assertIn('href="?page=overview&amp;theme=dark"', rendered)
+            self.assertIn('href="?page=reports&amp;theme=dark"', rendered)
 
     def test_support_details_no_inert_links_or_language_toggle(self):
         self.assertIn("nghivhgk24414h@st.uel.edu.vn", self.theme)
