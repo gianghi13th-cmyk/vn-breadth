@@ -102,22 +102,35 @@ class PurpleThemeTests(unittest.TestCase):
             for page in ("overview", "market", "indicators", "stocks"):
                 self.assertIn(f'href="?page={page}&amp;theme=dark"', markup)
 
-    def test_svg_elements_replace_keyboard_icons(self):
+    def test_svg_vector_art_survives_streamlit_sanitization(self):
+        # SVG must not be embedded directly in st.html: the live deployed
+        # website stripped it and rendered empty nav/card icon slots.
         from src.app.purple_theme import (
-            PAGES, PAGE_ICONS, icon_svg, render_header, render_feature_cards,
+            PAGES, PAGE_ICONS, ICON_PATHS,
+            icon_svg, vector_icon_css, hero_chart_css,
+            render_header, render_feature_cards,
         )
         self.assertEqual(set(PAGE_ICONS), {key for key, _ in PAGES})
+        icon_css = vector_icon_css()
+        self.assertIn("data:image/svg+xml,", icon_css)
+        self.assertIn("-webkit-mask-image", icon_css)
+        self.assertIn("mask-image", icon_css)
+        self.assertIn("vb-icon-size-34", icon_css)
+
         for key in PAGE_ICONS:
             with self.subTest(page=key):
-                artwork = icon_svg(PAGE_ICONS[key])
-                self.assertIn("<svg", artwork)
-                self.assertIn("<path", artwork)
-                self.assertIn('aria-hidden="true"', artwork)
+                self.assertIn(key, ICON_PATHS)
+                element = icon_svg(PAGE_ICONS[key])
+                self.assertIn('<span class="vb-icon vb-icon-', element)
+                self.assertNotIn("<svg", element)
+                self.assertIn('aria-hidden="true"', element)
+                self.assertIn(f".vb-icon-{key}", icon_css)
 
         with patch("src.app.purple_theme.st.html") as html:
             render_header(mode="dark")
             markup = html.call_args.args[0]
-            self.assertGreaterEqual(markup.count("<svg"), len(PAGES) + 1)
+            self.assertEqual(markup.count('class="vb-icon '), len(PAGES) + 1)
+            self.assertNotIn("<svg", markup)
             self.assertIn("Chế độ sáng", markup)
 
         with patch("src.app.purple_theme.st.html") as html:
@@ -125,7 +138,20 @@ class PurpleThemeTests(unittest.TestCase):
             markup = html.call_args.args[0]
             self.assertEqual(markup.count('class="vb-feature"'), 4)
             self.assertEqual(markup.count('class="vb-feature-icon"'), 4)
-            self.assertEqual(markup.count("<svg"), 4)
+            self.assertEqual(markup.count('class="vb-icon '), 4)
+            self.assertNotIn("<svg", markup)
+
+        chart_css = hero_chart_css()
+        self.assertIn("data:image/svg+xml,", chart_css)
+        self.assertIn(".vb-hero-visual .vb-illustration", chart_css)
+        self.assertIn("vb-chart-scan", chart_css)
+        with patch("src.app.purple_theme.st.html") as html:
+            from src.app.purple_theme import render_home_hero
+            render_home_hero()
+            markup = html.call_args.args[0]
+            self.assertIn('class="vb-illustration"', markup)
+            self.assertIn('class="vb-chart-legend"', markup)
+            self.assertNotIn("<svg", markup)
 
     def test_theme_switch_preserves_route_and_mode(self):
         from src.app.purple_theme import (
