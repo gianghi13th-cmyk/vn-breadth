@@ -377,9 +377,13 @@ def setup_theme():
 
 
 def render_html(markup: str):
-    """Render HTML as one block, never as indented Markdown code fences."""
-    st.markdown(" ".join(line.strip() for line in markup.splitlines()),
-                unsafe_allow_html=True)
+    """Render trusted project HTML directly, without Markdown parsing.
+
+    st.html was added in Streamlit 1.33 (the project requires >=1.35).
+    Markdown HTML block heuristics were exposing the 2nd–4th homepage cards
+    as literal <a> source code. st.html uses sanitized HTML, not Markdown.
+    """
+    st.html(markup)
 
 
 def render_header(page: str = "home"):
@@ -442,12 +446,8 @@ def render_feature_cards():
         """
         for key, icon, title, desc in features
     )
-    # Markdown treats HTML lines indented by 4+ spaces as code blocks.
-    # The cards are generated from a multiline template: compact them first,
-    # otherwise the second/third card may appear as raw <a> and <div> text.
     cards_html = f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>'
-    st.markdown(" ".join(line.strip() for line in cards_html.splitlines()),
-                unsafe_allow_html=True)
+    render_html(cards_html)
 
 
 def render_home_intro():
