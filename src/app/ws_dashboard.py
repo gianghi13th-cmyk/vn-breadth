@@ -216,7 +216,6 @@ def render_market(df: pd.DataFrame, last):
 
     st.caption("Tương tác biểu đồ: rê chuột để xem giá trị, kéo để phóng to; nút ▶ Phát diễn biến sẽ dựng lại đường biểu đồ từ các quan sát thật.")
 
-    st.subheader("Độ rộng theo phút")
     st.subheader("Số mã tăng, giảm và đứng giá")
     counts = go.Figure()
     for field, name in (("advances", "Tăng"), ("declines", "Giảm"), ("no_change", "Đứng giá")):
@@ -234,7 +233,6 @@ def render_market(df: pd.DataFrame, last):
     st.caption("Công thức: Breadth Ratio = A / (A + D) × 100%; A − D = số mã tăng − số mã giảm. Mã đứng giá không nằm trong mẫu số.")
 
 
-    st.subheader("Kiểm tra dữ liệu gốc")
     st.subheader("Thanh khoản và dữ liệu gốc")
     tv = as_float(last["total_value"])
     st.metric("Giá trị giao dịch tích lũy", "N/A" if tv is None else f"{tv / 1e9:,.2f} tỷ đồng")
