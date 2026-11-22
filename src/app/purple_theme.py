@@ -753,32 +753,34 @@ def render_home_hero(mode: str = "light"):
     )
 
 
-def render_feature_cards():
+def render_feature_cards(mode: str = "light"):
+    """Four real feature routes with professional vector elements."""
     features = [
-        ("overview", "▥", "TỔNG QUAN THỊ TRƯỜNG", "Điểm chỉ số, Breadth Ratio và cảnh báo lệch pha."),
-        ("market", "↗", "DIỄN BIẾN THEO PHÚT", "Biểu đồ tương tác có thể phát lại và tra cứu dữ liệu."),
-        ("indicators", "∑", "CHỈ BÁO TÀI CHÍNH", "Net Breadth, A/D Line và thay đổi thanh khoản."),
-        ("stocks", "▤", "DANH SÁCH CỔ PHIẾU", "Rổ VNINDEX/VN30, bảng lọc và xuất CSV."),
+        ("overview", "TỔNG QUAN THỊ TRƯỜNG", "Điểm chỉ số, Breadth Ratio và cảnh báo lệch pha."),
+        ("market", "DIỄN BIẾN THEO PHÚT", "Biểu đồ tương tác, phát lại và tra cứu dữ liệu."),
+        ("indicators", "CHỈ BÁO TÀI CHÍNH", "Net Breadth, A/D Line và thay đổi thanh khoản."),
+        ("stocks", "DANH SÁCH CỔ PHIẾU", "Rổ VNINDEX/VN30, bảng lọc và xuất CSV."),
     ]
     cards = "".join(
         f"""
-        <a href="?page={key}" target="_self" class="vb-feature">
-          <div class="vb-feature-graphic"><span class="vb-feature-icon">{icon}</span></div>
+        <a href="{page_url(key, mode)}" target="_self" class="vb-feature">
+          <div class="vb-feature-graphic">
+            <span class="vb-feature-icon">{icon_svg(key, 34)}</span>
+          </div>
           <div class="vb-feature-body">
             <div class="vb-feature-title">{title}</div>
             <div class="vb-feature-desc">{desc}</div>
           </div>
         </a>
         """
-        for key, icon, title, desc in features
+        for key, title, desc in features
     )
-    cards_html = f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>'
-    render_html(cards_html)
+    render_html(f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>')
 
 
-def render_home_intro():
+def render_home_intro(mode: str = "light"):
     render_html(
-        """
+        f"""
         <section class="vb-home-intro">
           <div class="vb-section-tag">GIỚI THIỆU DỰ ÁN</div>
           <h2>VN-Breadth dùng để làm gì?</h2>
@@ -807,7 +809,7 @@ def render_home_intro():
             <p>Chọn phiên và rổ, đọc biểu đồ tương tác, xuất CSV hoặc PDF thực tế.</p>
           </div>
         </div>
-        <a class="vb-home-cta" href="?page=overview" target="_self">Khám phá dữ liệu thị trường&nbsp; →</a>
+        <a class="vb-home-cta" href="{page_url("overview", mode)}" target="_self">Khám phá dữ liệu thị trường&nbsp; →</a>
         <div class="vb-research-notice">
           <strong>Thông tin minh bạch:</strong> VN-Breadth là đồ án nghiên cứu học thuật,
           không đưa ra khuyến nghị đầu tư. Dữ liệu chỉ phản ánh những phiên và mã thực sự
@@ -832,20 +834,20 @@ def render_page_intro(page: str):
 
 def render_support_page():
     render_html(
-        """
+        f"""
         <div class="vb-support-list">
           <div class="vb-support-item">
-            <h3>✉ Email · Ms. Nghi</h3>
+            <h3>{icon_svg("mail", 20)} Email · Ms. Nghi</h3>
             <p><a href="mailto:nghivhgk24414h@st.uel.edu.vn">nghivhgk24414h@st.uel.edu.vn</a></p>
             <p>Liên hệ qua email để trao đổi về dự án hoặc phản hồi lỗi website.</p>
           </div>
           <div class="vb-support-item">
-            <h3>☎ Điện thoại</h3>
+            <h3>{icon_svg("phone", 20)} Điện thoại</h3>
             <p><a href="tel:+84886364653">0886364653</a></p>
             <p>Nhấn vào số trên thiết bị hỗ trợ gọi điện.</p>
           </div>
           <div class="vb-support-item">
-            <h3>⌖ Địa chỉ</h3>
+            <h3>{icon_svg("pin", 20)} Địa chỉ</h3>
             <p>669 Đỗ Mười, Khu phố 13,<br>
             phường Linh Xuân, TP. Hồ Chí Minh</p>
           </div>
@@ -854,9 +856,9 @@ def render_support_page():
     )
 
 
-def render_footer():
+def render_footer(mode: str = "light"):
     nav = "".join(
-        f'<p><a href="?page={key}" target="_self">{label}</a></p>'
+        f'<p><a href="{page_url(key, mode)}" target="_self">{label}</a></p>'
         for key, label in (("home", "Trang chủ"), ("overview", "Tổng quan"),
                            ("indicators", "Chỉ báo"), ("stocks", "Cổ phiếu"),
                            ("reports", "Báo cáo PDF"))
@@ -865,7 +867,7 @@ def render_footer():
         f"""
         <footer class="vb-footer">
           <div>
-            <div class="vb-footer-brand">▥ VN-Breadth</div>
+            <div class="vb-footer-brand">{icon_svg("market", 25)} VN-Breadth</div>
             <p>Phân tích độ rộng thị trường chứng khoán Việt Nam.</p>
             <p>Đồ án học thuật · Không phải khuyến nghị đầu tư.</p>
             <p class="vb-footer-meta">Nguồn: VPBankS NEO API · Múi giờ: Việt Nam</p>
