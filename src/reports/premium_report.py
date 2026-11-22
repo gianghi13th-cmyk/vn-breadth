@@ -1,0 +1,743 @@
+"""VN-Breadth 2.0 | multi-page market breadth research PDF.
+
+Generates evidence-qualified Vietnamese analysis from stored VPBankS NEO rows.
+No database connection, live fetch, predictions or simulated financial figures.
+The illustration on the cover is decorative; every stated market figure is
+computed from supplied index/history/stock observations.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from html import escape
+from io import BytesIO
+from statistics import median
+from zoneinfo import ZoneInfo
+
+from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, Rect, String
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+
+from src.analytics.ws_breadth_analysis import (
+    cumulative_ad_series, intraday_alignment, liquidity_change,
+    net_breadth, session_is_well_covered,
+)
+from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
+
+PURPLE = colors.HexColor("#4B115F")
+DEEP = colors.HexColor("#301044")
+INK = colors.HexColor("#292136")
+VIOLET = colors.HexColor("#7A3CA1")
+LAVENDER = colors.HexColor("#F4ECF8")
+ORANGE = colors.HexColor("#FF792D")
+PALE = colors.HexColor("#FAF7FC")
+MUTED = colors.HexColor("#695D73")
+RULE = colors.HexColor("#E8DEEE")
+RED = colors.HexColor("#C34E64")
+WHITE = colors.white
+TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+W, H = A4
+LEFT = 19 * mm
+RIGHT = 19 * mm
+WIDTH = W - LEFT - RIGHT
+
+SUBTITLES = {
+    "full": "BÁO CÁO NGHIÊN CỨU CHUYÊN SÂU",
+    "overview": "ĐÁNH GIÁ TỔNG QUAN THỊ TRƯỜNG",
+    "indicators": "PHÂN TÍCH CHỈ BÁO VÀ ĐỘ RỘNG",
+    "history": "SO SÁNH DIỄN BIẾN NHIỀU PHIÊN",
+    "stocks": "PHÂN TÍCH CỔ PHIẾU VÀ ĐỘ PHỦ",
+}
+
+
+def _fmt(x, places=2, suffix=""):
+    value = _float(x)
+    return "N/A" if value is None else f"{value:,.{places}f}{suffix}"
+
+
+def _signed(x, places=2, suffix=""):
+    value = _float(x)
+    return "N/A" if value is None else f"{value:+,.{places}f}{suffix}"
+
+
+def _pct_ratio(a, d):
+    a, d = _float(a), _float(d)
+    return None if a is None or d is None or a + d == 0 else 100 * a / (a + d)
+
+
+def _observations(rows):
+    return sorted(rows, key=lambda r: str(r.get("source_ts") or r.get("minute_bucket") or ""))
+
+
+def _valid_history(history, trading_date):
+    ordered = sorted(
+        (dict(r) for r in history if str(r.get("trading_date", "")) <= trading_date),
+        key=lambda r: str(r.get("trading_date", "")),
+    )[-10:]
+    return ordered, [r for r in ordered if session_is_well_covered(r)]
+
+
+def _styles():
+    return {
+        "section": ParagraphStyle("pr-section", fontName="VNBreadthBold",
+            fontSize=16, leading=21, textColor=PURPLE, spaceAfter=7),
+        "strap": ParagraphStyle("pr-strap", fontName="VNBreadthBold",
+            fontSize=7.8, leading=11, textColor=ORANGE, spaceAfter=7),
+        "lead": ParagraphStyle("pr-lead", fontName="VNBreadth",
+            fontSize=9.6, leading=16, textColor=INK, spaceAfter=10),
+        "body": ParagraphStyle("pr-body", fontName="VNBreadth",
+            fontSize=8.7, leading=14.5, textColor=INK, spaceAfter=8),
+        "small": ParagraphStyle("pr-small", fontName="VNBreadth",
+            fontSize=7.8, leading=12.5, textColor=MUTED, spaceAfter=7),
+        "h": ParagraphStyle("pr-h", fontName="VNBreadthBold",
+            fontSize=10.3, leading=16, textColor=PURPLE, spaceBefore=8, spaceAfter=6),
+        "label": ParagraphStyle("pr-label", fontName="VNBreadth",
+            fontSize=7.5, leading=12, textColor=MUTED),
+        "value": ParagraphStyle("pr-value", fontName="VNBreadthBold",
+            fontSize=15, leading=20, textColor=PURPLE),
+        "th": ParagraphStyle("pr-th", fontName="VNBreadthBold",
+            fontSize=7.4, leading=10.5, textColor=WHITE),
+        "cell": ParagraphStyle("pr-cell", fontName="VNBreadth",
+            fontSize=7.4, leading=11.5, textColor=INK),
+        "card": ParagraphStyle("pr-card", fontName="VNBreadth",
+            fontSize=8.4, leading=14, textColor=INK),
+    }
+
+
+def _p(text, sty, kind="body"):
+    return Paragraph(escape(str(text)), sty[kind])
+
+
+def _section(story, sty, tag, title, intro=""):
+    story += [_p(tag, sty, "strap"), _p(title, sty, "section")]
+    if intro:
+        story.append(_p(intro, sty, "lead"))
+
+
+def _newpage(story):
+    if story:
+        story.append(PageBreak())
+
+
+def _headline_cards(story, sty, metrics):
+    widths = [WIDTH / len(metrics)] * len(metrics)
+    top = [_p(label, sty, "label") for label, value in metrics]
+    bottom = [_p(value, sty, "value") for label, value in metrics]
+    t = Table([top, bottom], colWidths=widths, hAlign="LEFT")
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
+        ("BOX", (0, 0), (-1, -1), .5, RULE),
+        ("INNERGRID", (0, 0), (-1, -1), .3, RULE),
+        ("LINEABOVE", (0, 0), (-1, 0), 2, VIOLET),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, 0), 10),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 10),
+        ("TOPPADDING", (0, 1), (-1, 1), 2),
+    ]))
+    story.extend([t, Spacer(1, 12)])
+
+
+def _callout(story, sty, label, statement, accent=VIOLET):
+    labelp = Paragraph(f'<font color="#4B115F"><b>{escape(str(label))}</b></font>',
+                       sty["card"])
+    textp = _p(statement, sty, "card")
+    t = Table([[labelp], [textp]], colWidths=[WIDTH], hAlign="LEFT")
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), LAVENDER),
+        ("LINEBEFORE", (0, 0), (0, -1), 3, accent),
+        ("LEFTPADDING", (0, 0), (-1, -1), 13),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 13),
+        ("TOPPADDING", (0, 0), (-1, 0), 9),
+        ("TOPPADDING", (0, 1), (-1, 1), 1),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 10),
+    ]))
+    story.extend([t, Spacer(1, 9)])
+
+
+def _table(story, sty, headers, data, proportions=None, cap=18):
+    if not data:
+        story.append(_p("Không có bản ghi phù hợp để lập bảng.", sty, "small"))
+        return
+    lines = [[_p(h, sty, "th") for h in headers]]
+    lines += [[_p("N/A" if value is None else value, sty, "cell") for value in row]
+              for row in data[:cap]]
+    proportions = proportions or [1.0 / len(headers)] * len(headers)
+    tbl = Table(lines, colWidths=[WIDTH * x for x in proportions], repeatRows=1,
+                hAlign="LEFT")
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), PURPLE),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, PALE]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, -1), .3, RULE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.extend([tbl, Spacer(1, 12)])
+
+
+def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
+    w, h = WIDTH, 183
+    drawing = Drawing(w, h)
+    drawing.add(Rect(0, 0, w, h, fillColor=WHITE, strokeColor=RULE, strokeWidth=.8))
+    drawing.add(Rect(0, h-4, w, 4, fillColor=color, strokeColor=None))
+    drawing.add(String(15, h-24, label, fontName="VNBreadthBold",
+                       fontSize=9.7, fillColor=PURPLE))
+    coords = [(i, _float(r.get(key))) for i, r in enumerate(rows)
+              if _float(r.get(key)) is not None]
+    if len(coords) < 2:
+        drawing.add(String(17, 76, "Chưa đủ hai quan sát hợp lệ để dựng đường biến động.",
+                           fontName="VNBreadth", fontSize=8.3, fillColor=MUTED))
+        story.extend([drawing, Spacer(1, 10)])
+        return
+    vmin, vmax = min(v for _, v in coords), max(v for _, v in coords)
+    span = vmax-vmin
+    pad = max(abs(span) * .13, .1 if abs(vmin) < 100 else 1)
+    vmin -= pad
+    vmax += pad
+    x0, x1, y0, y1 = 58, w - 18, 34, h - 46
+    for j in range(4):
+        y = y0 + (y1-y0) * j / 3
+        val = vmin + (vmax-vmin) * j / 3
+        drawing.add(Line(x0, y, x1, y, strokeColor=RULE, strokeWidth=.6))
+        drawing.add(String(8, y-3, _fmt(val, 1),
+                           fontName="VNBreadth", fontSize=7, fillColor=MUTED))
+    denom = max(1, len(rows)-1)
+    points = []
+    for i, val in coords:
+        x = x0 + (x1-x0) * i / denom
+        y = y0 + (y1-y0) * (val-vmin) / (vmax-vmin)
+        points.extend([x, y])
+    drawing.add(PolyLine(points, strokeColor=color, strokeWidth=2.6))
+    for i in (0, len(coords)-1):
+        index, value = coords[i]
+        x = x0 + (x1-x0) * index / denom
+        y = y0 + (y1-y0) * (value-vmin) / (vmax-vmin)
+        drawing.add(Circle(x, y, 3, fillColor=ORANGE, strokeColor=WHITE, strokeWidth=1))
+    labelkey = "trading_date" if date_axis else "minute_bucket"
+    start = str(rows[0].get(labelkey, ""))
+    end = str(rows[-1].get(labelkey, ""))
+    if not date_axis:
+        start, end = start[11:16], end[11:16]
+    drawing.add(String(x0, 15, start, fontName="VNBreadth",
+                       fontSize=7.5, fillColor=MUTED))
+    drawing.add(String(x1-65, 15, end, fontName="VNBreadth",
+                       fontSize=7.5, fillColor=MUTED))
+    story.extend([drawing, Spacer(1, 10)])
+
+
+def _breadth_bar(story, sty, a, d, flat):
+    values = [_float(a), _float(d), _float(flat)]
+    if any(v is None or v < 0 for v in values) or sum(values) == 0:
+        story.append(_p("Cơ cấu tăng / giảm / đứng giá: thiếu dữ liệu hợp lệ.", sty, "small"))
+        return
+    total = sum(values)
+    labels = ["Tăng", "Giảm", "Đứng giá"]
+    palette = [VIOLET, RED, colors.HexColor("#A6A0AC")]
+    drawing = Drawing(WIDTH, 70)
+    drawing.add(String(0, 53, f"CƠ CẤU {int(total)} MÃ TẠI QUAN SÁT CUỐI",
+                       fontName="VNBreadthBold", fontSize=8.8, fillColor=PURPLE))
+    left, full_width = 0, WIDTH
+    for v, color in zip(values, palette):
+        length = full_width * v / total
+        if length > 0:
+            drawing.add(Rect(left, 29, length, 13, fillColor=color, strokeColor=WHITE, strokeWidth=.5))
+        left += length
+    widths = [0, WIDTH*.35, WIDTH*.67]
+    for i, (value, label, color) in enumerate(zip(values, labels, palette)):
+        drawing.add(Rect(widths[i], 6, 8, 8, fillColor=color, strokeColor=None))
+        drawing.add(String(widths[i]+13, 5, f"{label}: {int(value)} ({100*value/total:.1f}%)",
+                           fontName="VNBreadth", fontSize=7.4, fillColor=INK))
+    story.extend([drawing, Spacer(1, 10)])
+
+
+def _cover(canvas, doc, metadata):
+    canvas.saveState()
+    canvas.setFillColor(DEEP)
+    canvas.rect(0, 0, W, H, fill=1, stroke=0)
+    canvas.setFillColor(PURPLE)
+    canvas.roundRect(15*mm, 20*mm, W-30*mm, H-40*mm, 15*mm, fill=1, stroke=0)
+    canvas.setFillColor(colors.HexColor("#653078"))
+    canvas.circle(W-15*mm, H-43*mm, 53*mm, fill=1, stroke=0)
+    canvas.setFillColor(colors.HexColor("#7A3CA1"))
+    canvas.circle(35*mm, 40*mm, 47*mm, fill=1, stroke=0)
+    canvas.setFillColor(ORANGE)
+    for i, height in enumerate((13, 24, 38)):
+        canvas.roundRect(28*mm+i*5*mm, H-45*mm-height/2, 3.4*mm,
+                         height, 2, fill=1, stroke=0)
+    canvas.setFillColor(WHITE)
+    canvas.setFont("VNBreadthBold", 19)
+    canvas.drawString(50*mm, H-42*mm, "VN-BREADTH")
+    canvas.setFont("VNBreadth", 8.2)
+    canvas.drawString(50*mm, H-49*mm, "STOCK MARKET BREADTH ANALYTICS")
+    canvas.setFillColor(colors.HexColor("#FFBE92"))
+    canvas.setFont("VNBreadthBold", 9)
+    canvas.drawString(28*mm, H-83*mm, metadata["tag"])
+    canvas.setFillColor(WHITE)
+    canvas.setFont("VNBreadthBold", 23)
+    canvas.drawString(28*mm, H-99*mm, "BÁO CÁO PHÂN TÍCH")
+    canvas.drawString(28*mm, H-111*mm, "ĐỘ RỘNG THỊ TRƯỜNG")
+    canvas.setFont("VNBreadth", 11.8)
+    canvas.setFillColor(colors.HexColor("#EEE0F7"))
+    canvas.drawString(28*mm, H-128*mm, f'{metadata["code"]}   |   {metadata["date"]}')
+    canvas.setStrokeColor(colors.HexColor("#AB7CC1"))
+    canvas.line(28*mm, H-143*mm, W-28*mm, H-143*mm)
+    labels = [
+        ("ĐIỂM CHỈ SỐ", metadata["index"]),
+        ("SO VỚI THAM CHIẾU", metadata["change"]),
+        ("BREADTH RATIO", metadata["breadth"]),
+        ("CHÊNH LỆCH A - D", metadata["diff"]),
+    ]
+    for i, (label, value) in enumerate(labels):
+        x = 28*mm+(i%2)*81*mm
+        y = H-177*mm-(i//2)*40*mm
+        canvas.setFillColor(colors.HexColor("#39164A"))
+        canvas.roundRect(x, y, 74*mm, 32*mm, 8, fill=1, stroke=0)
+        canvas.setFillColor(colors.HexColor("#D5BEDF"))
+        canvas.setFont("VNBreadth", 7.4)
+        canvas.drawString(x+7*mm, y+22*mm, label)
+        canvas.setFillColor(WHITE)
+        canvas.setFont("VNBreadthBold", 18)
+        canvas.drawString(x+7*mm, y+9*mm, value)
+    canvas.setFillColor(colors.HexColor("#E7C5F2"))
+    canvas.setFont("VNBreadth", 8)
+    canvas.drawString(28*mm, 43*mm, "Nguồn: VPBankS NEO Market Stream / Avro / SQLite")
+    canvas.drawString(28*mm, 37*mm, "Chỉ sử dụng quan sát đã lưu. Không mặc định là giá đóng cửa.")
+    canvas.setFillColor(colors.HexColor("#FFE0C4"))
+    canvas.setFont("VNBreadth", 7)
+    canvas.drawString(28*mm, 28*mm, "BÁO CÁO HỌC THUẬT  •  KHÔNG PHẢI KHUYẾN NGHỊ ĐẦU TƯ")
+    canvas.restoreState()
+
+
+def _interior(canvas, doc, metadata):
+    canvas.saveState()
+    canvas.setFillColor(PALE)
+    canvas.rect(0, H-23*mm, W, 23*mm, stroke=0, fill=1)
+    canvas.setFillColor(PURPLE)
+    canvas.rect(0, H-23*mm, W, 2.4*mm, stroke=0, fill=1)
+    canvas.setFont("VNBreadthBold", 10.5)
+    canvas.setFillColor(PURPLE)
+    canvas.drawString(LEFT, H-13*mm, "VN-BREADTH")
+    canvas.setFont("VNBreadth", 7.3)
+    canvas.setFillColor(MUTED)
+    canvas.drawRightString(W-RIGHT, H-13*mm, f'{metadata["code"]}   |   {metadata["date"]}')
+    canvas.setStrokeColor(RULE)
+    canvas.line(LEFT, 17*mm, W-RIGHT, 17*mm)
+    canvas.setFillColor(MUTED)
+    canvas.setFont("VNBreadth", 7.2)
+    canvas.drawString(LEFT, 11*mm, "VPBankS NEO Market Stream | Báo cáo nghiên cứu VN-Breadth")
+    canvas.drawRightString(W-RIGHT, 11*mm, f'Trang {doc.page}')
+    canvas.restoreState()
+
+
+def _diagnostics(rows, last, trading_date):
+    first = rows[0]
+    last_value, first_value = _float(last.get("index_value")), _float(first.get("index_value"))
+    points = None if first_value is None or last_value is None else last_value-first_value
+    ratios = [_breadth(r) for r in rows]
+    ratios = [x for x in ratios if x is not None]
+    changes = [_float(r.get("index_value")) for r in rows]
+    changes = [x for x in changes if x is not None]
+    gaps = 0
+    times = []
+    for r in rows:
+        try:
+            times.append(datetime.fromisoformat(str(r.get("minute_bucket", ""))))
+        except (TypeError, ValueError):
+            pass
+    for x, y in zip(times, times[1:]):
+        same_side = (x.hour < 12 and y.hour < 12) or (x.hour >= 13 and y.hour >= 13)
+        if same_side and (y-x).total_seconds() > 300:
+            gaps += 1
+    return {
+        "first": first, "last": last,
+        "point_delta": points,
+        "observed_min": min(changes) if changes else None,
+        "observed_max": max(changes) if changes else None,
+        "breadth_min": min(ratios) if ratios else None,
+        "breadth_max": max(ratios) if ratios else None,
+        "breadth_mean": sum(ratios)/len(ratios) if ratios else None,
+        "last_ratio": _breadth(last),
+        "first_ratio": _breadth(first),
+        "above_half": sum(x > 50 for x in ratios),
+        "ratio_count": len(ratios),
+        "large_gaps": gaps,
+    }
+
+
+def _executive(story, sty, context):
+    rows, last = context["rows"], context["last"]
+    diag = context["diag"]
+    a, d, n = (_float(last.get(k)) for k in ("advances", "declines", "no_change"))
+    diff = None if a is None or d is None else a-d
+    index_change = _float(last.get("index_percent_change"))
+    status, reason = intraday_alignment(index_change, a, d)
+    _section(story, sty, "01  /  EXECUTIVE SUMMARY", "Nhận định điều hành",
+             "Toàn cảnh tại mốc quan sát cuối cùng đã lưu. Những diễn giải sau là kết quả đối chiếu quy tắc, không phải tín hiệu giao dịch.")
+    _headline_cards(story, sty, [
+        ("Điểm chỉ số", _fmt(last.get("index_value"))),
+        ("Biến động", _signed(index_change, 2, "%")),
+        ("Breadth Ratio", _fmt(diag["last_ratio"], 1, "%")),
+        ("Net Breadth", _signed(net_breadth(a,d,n), 2, "%")),
+    ])
+    _breadth_bar(story, sty, a, d, n)
+    _callout(story, sty, "TÓM TẮT TRẠNG THÁI", reason,
+             accent=ORANGE if status == "lech_pha" else VIOLET)
+    if a is not None and d is not None:
+        story.append(_p(
+            f"Với {int(a)} mã tăng và {int(d)} mã giảm, chênh lệch A - D "
+            f"đạt {_signed(diff,0)} mã. Breadth Ratio {_fmt(diag['last_ratio'],1,'%')} "
+            "chỉ đo tỷ trọng mã tăng trong các mã biến động giá (không tính mã đứng giá). "
+            "Net Breadth bổ sung mã đứng giá vào mẫu số, vì vậy hai chỉ báo không đồng nhất.",
+            sty,
+        ))
+    if index_change is not None:
+        if index_change < 0 and diff is not None and diff < 0:
+            conclusion = ("Chỉ số và số lượng mã biến động cùng chiều giảm tại thời điểm xét. "
+                          "Đây là dấu hiệu đồng thuận ngắn hạn về mặt đếm mã, không chứng minh "
+                          "toàn bộ cổ phiếu đóng góp giảm điểm như nhau.")
+        elif index_change > 0 and diff is not None and diff > 0:
+            conclusion = ("Chỉ số tăng đồng thời số mã tăng lớn hơn số mã giảm tại thời điểm xét. "
+                          "Mức đồng thuận này chưa cho biết mức đóng góp theo tỷ trọng vốn hóa.")
+        elif diff == 0:
+            conclusion = ("Số mã tăng và giảm cân bằng nên A - D và Net Breadth bằng 0, "
+                          "dù biến động chỉ số vẫn có thể khác 0 do phương pháp tính có trọng số.")
+        else:
+            conclusion = ("Quan hệ giữa chiều biến động chỉ số và chênh lệch tăng - giảm "
+                          "cần được đánh giá theo quy tắc lệch pha và thời điểm quan sát.")
+        story.append(_p(conclusion, sty))
+    quality_ok, desc = _quality(rows, context["date"])
+    _callout(story, sty,
+             "KIỂM TRA PHẠM VI DỮ LIỆU",
+             desc + (" Không mặc định quan sát cuối là giá đóng cửa." if quality_ok else
+                     " Không suy luận trạng thái toàn phiên từ dữ liệu thiếu."),
+             accent=VIOLET)
+    story.append(_p(
+        "Khuyến nghị sử dụng báo cáo: kết hợp trang diễn biến, phân bố cổ phiếu và trang "
+        "chất lượng dữ liệu trước khi nhận định. Báo cáo không có mô hình dự báo lợi nhuận.",
+        sty, "small"
+    ))
+
+
+def _intraday(story, sty, context):
+    rows, diag = context["rows"], context["diag"]
+    _section(story, sty, "02  /  INTRADAY EVIDENCE", "Diễn biến nội phiên",
+             "Hai đồ thị theo dữ liệu đã lưu: điểm chỉ số và Breadth Ratio được vẽ theo cùng thứ tự quan sát nhưng khác đơn vị trục tung.")
+    _line_chart(story, sty, rows, "index_value", "ĐIỂM CHỈ SỐ QUA CÁC MỐC GHI NHẬN", VIOLET)
+    breadthrows = [dict(r, breadth_ratio=_breadth(r)) for r in rows]
+    _line_chart(story, sty, breadthrows, "breadth_ratio",
+                "BREADTH RATIO (%) THEO THỜI GIAN", ORANGE)
+    if diag["point_delta"] is not None:
+        story.append(_p(
+            f"Từ quan sát đầu đến quan sát cuối, chỉ số thay đổi "
+            f"{_signed(diag['point_delta'])} điểm. Mức thay đổi này so với "
+            "quan sát đầu trong cơ sở dữ liệu, KHÁC với phần trăm thay đổi "
+            "so với giá tham chiếu hiển thị ở trang tổng quan.",
+            sty,
+        ))
+    if None not in (diag["first_ratio"], diag["last_ratio"]):
+        story.append(_p(
+            f"Breadth Ratio đầu mẫu {_fmt(diag['first_ratio'],1,'%')}, "
+            f"cuối mẫu {_fmt(diag['last_ratio'],1,'%')} "
+            f"(thay đổi {_signed(diag['last_ratio']-diag['first_ratio'],1,' điểm phần trăm')}). "
+            "Sự thay đổi phản ánh chuyển dịch trong số lượng mã tăng/giảm tại các mốc quan sát, "
+            "không phải biến động lợi nhuận của danh mục đầu tư.",
+            sty,
+        ))
+    story.append(_p(
+        "Trục ngang biểu thị mốc thời gian từ dữ liệu nguồn. Khoảng nghỉ trưa và "
+        "các khoảng không có quan sát không được nội suy thành giá hay Breadth Ratio mới.",
+        sty, "small",
+    ))
+
+
+def _indicators(story, sty, context):
+    rows, diag = context["rows"], context["diag"]
+    last = rows[-1]
+    _section(story, sty, "03  /  INTERNALS", "Cấu trúc độ rộng & mức độ bền",
+             "Phân tích các thành phần của độ rộng thị trường trên những bản tin thực sự đã được lưu; không dùng dữ liệu mã cổ phiếu để giả định lại chỉ số.")
+    n = diag["ratio_count"]
+    share = 100 * diag["above_half"] / n if n else None
+    _headline_cards(story, sty, [
+        ("Breadth thấp nhất", _fmt(diag["breadth_min"],1,"%")),
+        ("Breadth cao nhất", _fmt(diag["breadth_max"],1,"%")),
+        ("Breadth trung bình", _fmt(diag["breadth_mean"],1,"%")),
+        ("Mốc Breadth >50%", _fmt(share,1,"%")),
+    ])
+    diff_rows = []
+    for r in rows:
+        a, d = _float(r.get("advances")), _float(r.get("declines"))
+        diff_rows.append(dict(r, ad_delta=(a-d if a is not None and d is not None else None)))
+    _line_chart(story, sty, diff_rows, "ad_delta", "A - D TRÊN CÁC MỐC QUAN SÁT", VIOLET)
+    nb_rows = [dict(r, netbreadth=net_breadth(r.get("advances"),r.get("declines"),
+                                             r.get("no_change"))) for r in rows]
+    _line_chart(story, sty, nb_rows, "netbreadth",
+                "NET BREADTH (%) NỘI PHIÊN", ORANGE)
+    story.append(_p(
+        f"Breadth Ratio dao động trong khoảng {_fmt(diag['breadth_min'],1,'%')} "
+        f"đến {_fmt(diag['breadth_max'],1,'%')}. Trong {n} mốc có mẫu số hợp lệ, "
+        f"{diag['above_half']} mốc ghi nhận số mã tăng nhiều hơn số mã giảm "
+        f"({_fmt(share,1,'%')}). Tỷ trọng này được tính trên các bản tin đã lưu, "
+        "không thể hiện tỷ lệ thời gian giao dịch thực nếu mẫu quan sát không đều.",
+        sty,
+    ))
+    story.append(_p(
+        "Nếu giá trị A - D đổi dấu trong phiên, mức độ lan tỏa của chiều tăng/giảm "
+        "đã thay đổi ở những mốc được ghi nhận. Tuy nhiên chỉ báo dạng đếm mã "
+        "không đo được mức thay đổi giá, vốn hóa hoặc thanh khoản riêng từng cổ phiếu.",
+        sty, "small",
+    ))
+
+
+def _history(story, sty, context):
+    hist, complete = context["history"], context["complete"]
+    _section(story, sty, "04  /  CROSS-SESSION VIEW", "Lịch sử và đánh giá phân kỳ",
+             "Đối chiếu tối đa 10 ngày đã lưu; chỉ những phiên đạt tiêu chí độ phủ sơ bộ mới tham gia đánh giá xu hướng qua nhiều phiên.")
+    _headline_cards(story, sty, [
+        ("Ngày được lưu", str(len(hist))),
+        ("Đạt độ phủ", str(len(complete))),
+        ("Mục tiêu tối thiểu", "5 phiên"),
+        ("Cửa sổ A/D", "10 phiên"),
+    ])
+    _table(story, sty, ["Ngày", "Điểm", "Breadth (%)", "A - D", "Độ phủ"],
+           [
+               (r.get("trading_date","N/A"), _fmt(r.get("index_value")),
+                _fmt(_breadth(r),1),
+                _signed((_float(r.get("advances"))-_float(r.get("declines")))
+                        if None not in (_float(r.get("advances")),_float(r.get("declines")))
+                        else None,0),
+                "Đạt sơ bộ" if session_is_well_covered(r) else "Thiếu")
+               for r in hist
+           ], proportions=[.20,.20,.18,.18,.24], cap=10)
+    if len(complete) >= 5:
+        start, end = complete[-5], complete[-1]
+        x0,x1 = _float(start.get("index_value")),_float(end.get("index_value"))
+        b0,b1 = _breadth(start),_breadth(end)
+        if None not in (x0,x1,b0,b1):
+            dx,db = x1-x0,b1-b0
+            opp=(dx>0>db) or (dx<0<db)
+            _callout(story, sty, "SO SÁNH HAI ĐẦU 5 PHIÊN",
+                     f"Từ {start.get('trading_date')} đến {end.get('trading_date')}, "
+                     f"chỉ số {_signed(dx)} điểm; Breadth Ratio {_signed(db,2,' điểm phần trăm')}. "
+                     + ("Hai biến ngược hướng theo tiêu chí mô tả." if opp else
+                        "Chưa quan sát thấy hai biến ngược hướng theo tiêu chí mô tả."))
+        else:
+            _callout(story, sty, "THIẾU ĐẦU VÀO",
+                     "Cửa sổ đủ 5 phiên nhưng thiếu giá trị hợp lệ ở một đầu quan sát.")
+    else:
+        _callout(story, sty, "CHƯA ĐỦ BẰNG CHỨNG",
+                 f"Mới có {len(complete)}/5 phiên đạt độ phủ sơ bộ. "
+                 "Báo cáo không kết luận phân kỳ đa phiên hoặc tự điền ngày thiếu.", accent=ORANGE)
+    adline = cumulative_ad_series(
+        [dict(r, complete_session=True) for r in complete], max_sessions=10,
+    )
+    if adline:
+        _line_chart(story, sty, adline, "ad_line",
+                    "A/D LINE TÍCH LŨY (CHỈ CÁC PHIÊN ĐỦ ĐỘ PHỦ)", VIOLET, date_axis=True)
+        story.append(_p(
+            f"A/D Line hiện có {_signed(adline[-1]['ad_line'],0)} "
+            f"sau {len(adline)} phiên đủ độ phủ trong cửa sổ lưu trữ. "
+            "Đường cộng (mã tăng - mã giảm) từng phiên và được đặt gốc 0 trước ngày đầu "
+            "của cửa sổ, không phải chuỗi A/D toàn lịch sử thị trường.",
+            sty, "small",
+        ))
+    if len(complete) >= 2:
+        x = liquidity_change(complete[-1].get("total_value"), complete[-2].get("total_value"))
+        story.append(_p("Biến động giá trị giao dịch giữa hai phiên đủ độ phủ gần nhất: "
+                        + _signed(x,2,"%") + ". Đây là so sánh quan sát cuối, "
+                        "không phải tỷ lệ dự báo thanh khoản.", sty))
+    else:
+        story.append(_p("Biến động giá trị giao dịch qua phiên: N/A vì chưa đủ "
+                        "hai ngày đạt độ phủ thời gian sơ bộ.", sty, "small"))
+
+
+def _stocks(story, sty, context):
+    stock_rows, membership = context["stocks"], context["membership"]
+    _section(story, sty, "05  /  STOCK PARTICIPATION", "Cổ phiếu và độ bao phủ",
+             "Dữ liệu thành phần chỉ bao gồm các cổ phiếu có bản tin thực sự được lưu và thuộc nhóm lọc đã chọn trên website.")
+    expected = membership.get("expected")
+    total = len(stock_rows)
+    usable = [(r, _float(r.get("percent_price_change"))) for r in stock_rows]
+    usable = [(r, x) for r, x in usable if x is not None]
+    positive = sum(x > 0 for _,x in usable)
+    negative = sum(x < 0 for _,x in usable)
+    unchanged = sum(x == 0 for _,x in usable)
+    complete_count = len(usable)
+    cov = (100*total/expected if isinstance(expected,int) and expected>0 else None)
+    _headline_cards(story, sty, [
+        ("Mã có bản tin", str(total)),
+        ("Mức bao phủ", _fmt(cov,1,"%")),
+        ("Mã có % biến động", str(complete_count)),
+        ("Trung vị biến động", _signed(median([x for _,x in usable]),2,"%")
+            if usable else "N/A"),
+    ])
+    if isinstance(expected,int) and expected>0:
+        story.append(_p(
+            f"Dữ liệu cho thấy {total}/{expected} mã thuộc tập được lựa chọn "
+            f"có quan sát ({_fmt(cov,1,'%')}). "
+            "Tỷ lệ này đo khả năng nhận bản tin của collector theo danh sách thành phần, "
+            "không phải tỷ lệ toàn bộ cổ phiếu được giao dịch trong ngày.", sty
+        ))
+    else:
+        story.append(_p(
+            "Chưa có kích thước tập thành phần đã xác minh cho thời điểm này; "
+            "không tính tỷ lệ bao phủ thị trường chỉ từ số mã nhận được.", sty,
+        ))
+    story.append(_p(
+        f"Trong {complete_count} mã có trường % thay đổi hợp lệ: "
+        f"{positive} mã tăng, {negative} mã giảm, {unchanged} mã không đổi. "
+        "Phân bố này thuộc tập con có bản tin stockInfo, không thay thế "
+        "số mã tăng/giảm trong bản tin chỉ số NEO.", sty,
+    ))
+    if membership.get("as_of"):
+        story.append(_p(
+            f"Danh sách thành phần dùng để lọc: {membership.get('source') or 'NEO'}, "
+            f"ngày {membership.get('as_of')}. Nếu khác ngày dữ liệu, "
+            "cần tránh khẳng định chắc chắn quy mô của tập thành phần trong phiên.", sty,"small",
+        ))
+    ranked = sorted(usable, key=lambda x:x[1], reverse=True)
+    story.append(_p("Các cổ phiếu tăng mạnh nhất trong mẫu đã lưu", sty, "h"))
+    _table(story, sty, ["Mã", "Giá gần nhất", "Biến động (%)", "NĐTNN ròng (tỷ đồng)"],
+           [(r.get("symbol","N/A"),_fmt(r.get("close_price"),0),
+             _signed(v,2),
+             _signed(_float(r.get("foreign_net_value"))/1e9,2)
+             if _float(r.get("foreign_net_value")) is not None else "N/A")
+            for r,v in ranked[:7]],
+           [.16,.28,.25,.31], cap=7)
+    story.append(_p("Các cổ phiếu giảm mạnh nhất trong mẫu đã lưu", sty, "h"))
+    _table(story, sty, ["Mã", "Giá gần nhất", "Biến động (%)", "NĐTNN ròng (tỷ đồng)"],
+           [(r.get("symbol","N/A"),_fmt(r.get("close_price"),0),
+             _signed(v,2),
+             _signed(_float(r.get("foreign_net_value"))/1e9,2)
+             if _float(r.get("foreign_net_value")) is not None else "N/A")
+            for r,v in sorted(usable,key=lambda x:x[1])[:7]],
+           [.16,.28,.25,.31], cap=7)
+    story.append(_p(
+        "Đây chỉ là quan sát cuối được nhận của từng mã, không phải bảng xếp hạng "
+        "toàn thị trường. Mốc nhận stockInfo không đồng nghĩa với thời điểm khớp lệnh; "
+        "các trường giá trị nhà đầu tư nước ngoài cần được hiểu theo payload nguồn.",
+        sty, "small",
+    ))
+
+
+def _method(story, sty, context):
+    rows, diag, last = context["rows"],context["diag"],context["last"]
+    good, q_desc = _quality(rows, context["date"])
+    _section(story, sty, "06  /  AUDIT TRAIL & METHODOLOGY",
+             "Chất lượng dữ liệu & phương pháp",
+             "Bản báo cáo có thể kiểm tra ngược về dữ liệu lưu và nêu rõ giới hạn trước khi sử dụng kết luận.")
+    _headline_cards(story, sty, [
+        ("Snapshot chỉ số", str(len(rows))),
+        ("Mốc đầu", str(rows[0].get("minute_bucket",""))[11:16] or "N/A"),
+        ("Mốc cuối", str(last.get("minute_bucket",""))[11:16] or "N/A"),
+        ("Khoảng cách >5p", str(diag["large_gaps"])),
+    ])
+    _callout(story, sty, "ĐÁNH GIÁ ĐỘ PHỦ", q_desc,
+             accent=VIOLET if good else ORANGE)
+    story.append(_p(
+        "Số khoảng cách quan sát >5 phút chỉ tính trong cùng buổi sáng hoặc "
+        "buổi chiều, không tính khoảng nghỉ trưa; đây là chỉ báo sơ bộ về mức "
+        "đều của bản tin, không phải bằng chứng feed mất gói hay dữ liệu khớp lệnh thiếu.",
+        sty,"small",
+    ))
+    _table(story, sty, ["Trường kiểm toán", "Giá trị / nguyên tắc"],
+           [
+             ("Mốc nguồn cuối", last.get("source_ts") or "N/A"),
+             ("Mốc máy nhận", last.get("received_at") or "N/A"),
+             ("Nguồn hệ thống", "VPBankS NEO Market Stream → Avro → SQLite"),
+             ("Breadth Ratio", "A / (A + D) × 100%; không tính mã đứng giá"),
+             ("A - D", "Số mã tăng - số mã giảm tại từng quan sát"),
+             ("Net Breadth", "(A - D) / (A + D + N) × 100%; N = đứng giá"),
+             ("A/D Line", "Lũy kế A - D trong tối đa 10 phiên đủ độ phủ"),
+             ("Kiểm tra đủ phiên", "≥140 snapshot/chỉ số; đầu ≤09:30, cuối ≥14:45"),
+           ], proportions=[.32,.68], cap=12)
+    story.append(_p("Đọc kết quả như thế nào?", sty, "h"))
+    story.append(_p(
+        "1. So chiều biến động chỉ số với A - D tại cùng một mốc để xem đồng thuận "
+        "hay lệch pha tức thời. Quy tắc này dựa trên dấu, không xét trọng số vốn hóa.",
+        sty,
+    ))
+    story.append(_p(
+        "2. Đọc diễn biến Breadth Ratio và Net Breadth trong phiên để xem độ rộng "
+        "có cải thiện hay suy yếu trong mẫu quan sát. Không tự động suy diễn nguyên nhân.",
+        sty,
+    ))
+    story.append(_p(
+        "3. Chỉ phân tích 5 phiên nếu có ít nhất 5 ngày đạt tiêu chí độ phủ sơ bộ. "
+        "Hai điểm đầu/cuối không thay thế kiểm định thống kê, backtest hay mô hình dự báo.",
+        sty,
+    ))
+    _callout(story, sty, "GIỚI HẠN BẮT BUỘC",
+             "Quan sát cuối không mặc nhiên là giá đóng cửa chính thức; stockInfo có thể "
+             "chỉ mang thời điểm nhận của collector; thiếu mã không chứng minh mã không giao dịch; "
+             "độ phủ kỹ thuật không kiểm định mọi phút. Không phải khuyến nghị đầu tư.",
+             accent=ORANGE)
+
+
+def build_premium_pdf_report(*, section, index_code, trading_date,
+                             index_rows, history_rows, stock_rows, membership=None):
+    """Return branded PDF bytes for the full report or a selected section."""
+    if section not in SUBTITLES:
+        raise ValueError("Unknown report section")
+    if index_code not in ("VNINDEX","VN30"):
+        raise ValueError("Unsupported index")
+    if not index_rows:
+        raise ValueError("Chưa có quan sát chỉ số để lập báo cáo")
+    _fonts()
+    rows = _observations(index_rows)
+    history, complete = _valid_history(history_rows, trading_date)
+    last = rows[-1]
+    diag = _diagnostics(rows,last,trading_date)
+    diff = (int(_float(last.get("advances"))-_float(last.get("declines")))
+            if None not in (_float(last.get("advances")),_float(last.get("declines")))
+            else None)
+    cover_data = {
+        "code": index_code, "date": trading_date,
+        "tag": SUBTITLES[section],
+        "index": _fmt(last.get("index_value")),
+        "change": _signed(last.get("index_percent_change"),2,"%"),
+        "breadth": _fmt(_breadth(last),1,"%"),
+        "diff": f"{diff:+,d}" if diff is not None else "N/A",
+    }
+    context = {
+        "rows":rows,"last":last,"date":trading_date,"history":history,
+        "complete":complete,"stocks":stock_rows,"membership":membership or {},
+        "diag":diag,
+    }
+    stream = BytesIO()
+    doc = SimpleDocTemplate(
+        stream, pagesize=A4, leftMargin=LEFT,rightMargin=RIGHT,
+        topMargin=30*mm,bottomMargin=22*mm,
+        title=f"VN-Breadth | {SUBTITLES[section]} | {index_code} | {trading_date}",
+        author="VN-Breadth - academic market breadth research",
+        subject="Evidence-qualified market breadth analysis",
+    )
+    sty = _styles()
+    story = [Spacer(1, 1), PageBreak()]
+    steps = []
+    if section in ("full", "overview"):
+        steps.append(_executive)
+    if section in ("full", "indicators"):
+        steps.extend((_intraday,_indicators))
+    if section in ("full", "history"):
+        steps.append(_history)
+    if section in ("full", "stocks"):
+        steps.append(_stocks)
+    steps.append(_method)
+    for i, step in enumerate(steps):
+        if i:
+            story.append(PageBreak())
+        step(story,sty,context)
+    doc.build(
+        story,
+        onFirstPage=lambda canvas, d:_cover(canvas,d,cover_data),
+        onLaterPages=lambda canvas,d:_interior(canvas,d,cover_data),
+    )
+    return stream.getvalue()
