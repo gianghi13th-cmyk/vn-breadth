@@ -499,8 +499,13 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 )
         else:
             st.subheader("Xuất báo cáo phân tích PDF")
-            st.caption("Tải báo cáo tổng hợp hoặc từng phần; chỉ sử dụng dữ liệu SQLite "
-                       "của ngày, chỉ số và nhóm cổ phiếu đang chọn.")
+            st.caption(
+                "Báo cáo phong cách VN-Breadth tím – cam, có trang bìa và các phần "
+                "nhận định điều hành, diễn biến nội phiên, chỉ báo, lịch sử, cổ phiếu, "
+                "kiểm chứng độ phủ và phương pháp. "
+                "Nội dung phân tích được tạo từ dữ liệu SQLite đã lưu; "
+                "thiếu 5 phiên sẽ được ghi rõ thay vì suy đoán phân kỳ."
+            )
             report_options = {
                 "Báo cáo tổng hợp (toàn bộ)": "full",
                 "1. Tổng quan thị trường và cảnh báo": "overview",
