@@ -280,6 +280,70 @@ h3 { font-size: clamp(1.1rem, 1.5vw, 1.4rem) !important; }
     .vb-footer { grid-template-columns: 1fr; padding: 24px 18px; gap: 12px; }
     [data-testid="stMainBlockContainer"] { padding-left: .9rem; padding-right: .9rem; }
 }
+
+/* Multi-page navigation, readable page intros, and purposeful motion */
+.vb-topnav a { transition: color .18s ease, border-color .18s ease, transform .18s ease; }
+.vb-topnav a:hover { color: #FFD1AE !important; transform: translateY(-1px); }
+.vb-topnav a.vb-active {
+    color: #FFC69D !important; border-bottom-color: #FF792D;
+    font-weight: 800 !important;
+}
+.vb-header { animation: vb-fade-in .4s both; }
+.vb-feature { animation: vb-rise .48s backwards; }
+.vb-feature:nth-child(2) { animation-delay: .07s; }
+.vb-feature:nth-child(3) { animation-delay: .14s; }
+.vb-feature:nth-child(4) { animation-delay: .21s; }
+.vb-feature:hover .vb-feature-icon { transform: scale(1.13) rotate(-3deg); }
+.vb-feature-icon { display: inline-block; transition: transform .25s ease; }
+.vb-hero { animation: vb-fade-in .7s both; }
+.vb-hero h1, .vb-hero p { animation: vb-rise .65s both; }
+.vb-hero p { animation-delay: .13s; }
+.vb-page-hero {
+    background: linear-gradient(115deg, #45115F 0%, #61217D 56%, #351042 100%);
+    color: white; padding: 30px clamp(20px, 4vw, 55px);
+    margin: 0 0 24px; border-radius: 0 0 13px 13px;
+    border-bottom: 4px solid #FF792D;
+    animation: vb-rise .4s both;
+}
+.vb-page-kicker { font-size: .72rem; font-weight: 800; letter-spacing: .12em; color: #FFD1B0; margin-bottom: 9px; }
+.vb-page-hero h1 { color: white !important; font-size: clamp(1.55rem, 2.4vw, 2.1rem) !important; margin: 0 0 8px; }
+.vb-page-hero p { margin: 0; max-width: 910px; color: #F6EBF8; font-size: .87rem; }
+.vb-home-intro { padding: 30px 4px 4px; animation: vb-rise .5s both; }
+.vb-home-intro h2 { font-size: clamp(1.3rem,2.1vw,1.85rem) !important; margin: 0 0 10px; }
+.vb-home-intro p { color: #574F60; font-size: .91rem; max-width: 950px; }
+.vb-home-steps { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:15px; margin: 16px 0 28px; }
+.vb-home-step { background:white; border-radius:11px; padding:19px; border:1px solid #EDE4F0; box-shadow:0 3px 11px #4B115F0A; transition:transform .22s,box-shadow .22s; }
+.vb-home-step:hover { transform: translateY(-4px); box-shadow:0 8px 20px #4B115F1C; }
+.vb-step-number { font-size: .72rem; font-weight:800; color:#D9621F; letter-spacing:.1em; }
+.vb-home-step h3 { font-size: .95rem !important; margin: 6px 0; }
+.vb-home-step p { font-size:.78rem; margin:0; color:#65576A; }
+.vb-home-cta {
+    display:inline-flex; align-items:center; gap:9px; text-decoration:none !important;
+    background:#FF792D; color:white !important; border-radius:9px;
+    padding:13px 21px; font-size:.89rem; font-weight:800; 
+    box-shadow:0 5px 15px #FF792D39; transition:transform .22s,background .22s,box-shadow .22s;
+}
+.vb-home-cta:hover, .vb-home-cta:focus-visible { transform:translateY(-3px); background:#E8661E; box-shadow:0 8px 22px #FF792D48; }
+.vb-research-notice { background:#FFFFFF; border:1px solid #E8DCEE; border-left:4px solid #7A409B; padding:15px 18px; border-radius:9px; color:#584E65; font-size:.8rem; line-height:1.65; margin: 14px 0; }
+.vb-support-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin: 20px 0 32px; }
+.vb-support-item { padding:24px 18px; background:white; border:1px solid #E9DEED; border-radius:11px; box-shadow:0 3px 13px #4B115F0B; overflow-wrap:anywhere; }
+.vb-support-item h3 { font-size:1.02rem !important; margin:0 0 14px; }
+.vb-support-item a { color:#572078 !important; font-weight:700; }
+.vb-support-item p { font-size:.84rem; color:#5E5367; }
+[data-testid="stMetric"] { animation:vb-rise .45s both; transition:transform .22s,box-shadow .22s; }
+[data-testid="stMetric"]:hover { transform:translateY(-3px); box-shadow:0 10px 21px #4B115F17; }
+[data-testid="stPlotlyChart"] { animation:vb-fade-in .5s both; transition:box-shadow .25s; }
+[data-testid="stPlotlyChart"]:hover { box-shadow:0 8px 26px #4B115F1C; }
+[data-testid="stDownloadButton"] button { transition:transform .2s,box-shadow .2s !important; }
+[data-testid="stDownloadButton"] button:hover { transform:translateY(-2px); box-shadow:0 7px 16px #FF792D44; }
+@keyframes vb-rise { from { opacity:0; transform:translateY(13px); } to {opacity:1;transform:translateY(0);} }
+@keyframes vb-fade-in { from {opacity:0;} to {opacity:1;} }
+@media(max-width:950px) { .vb-home-steps,.vb-support-list {grid-template-columns:1fr;} }
+@media(prefers-reduced-motion:reduce) {
+  .vb-header,.vb-feature,.vb-hero,.vb-hero h1,.vb-hero p,.vb-page-hero,.vb-home-intro,
+  [data-testid="stMetric"],[data-testid="stPlotlyChart"] { animation:none !important; }
+  *,*::before,*::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; }
+}
 </style>
 """
 
@@ -288,113 +352,195 @@ def setup_theme():
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-def render_header():
-    # These are working same-page links, not features without a backend.
+PAGES = (
+    ("home", "Trang chủ"),
+    ("overview", "Tổng quan"),
+    ("market", "Diễn biến"),
+    ("indicators", "Chỉ báo"),
+    ("history", "Lịch sử"),
+    ("stocks", "Cổ phiếu"),
+    ("reports", "Báo cáo PDF"),
+    ("quality", "Chất lượng"),
+    ("support", "Hỗ trợ"),
+)
+
+PAGE_INFO = {
+    "overview": ("TỔNG QUAN THỊ TRƯỜNG", "Toàn cảnh thị trường", "Chỉ số, mức thay đổi, Breadth Ratio, số mã tăng trừ giảm và cảnh báo lệch pha từ dữ liệu đã lưu."),
+    "market": ("DỮ LIỆU THEO PHÚT", "Diễn biến giao dịch", "Quan sát chỉ số, độ rộng, Net Breadth và số mã tăng – giảm theo thời gian. Di chuột để tra cứu và phát lại đồ thị."),
+    "indicators": ("PHÂN TÍCH TÀI CHÍNH", "Các chỉ báo độ rộng", "Breadth Ratio, Net Breadth, đường A/D tích lũy và thay đổi giá trị giao dịch; chỉ so sánh phiên đáp ứng độ phủ."),
+    "history": ("DỮ LIỆU NHIỀU PHIÊN", "Lịch sử và phân kỳ", "So sánh điểm chỉ số với độ rộng tại quan sát cuối của từng phiên. Cảnh báo khi chưa đủ số phiên đạt độ phủ."),
+    "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Danh sách cổ phiếu", "Tra cứu các mã có dữ liệu WebSocket, lọc theo rổ đã lưu, sắp xếp và tải bảng CSV."),
+    "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Tải báo cáo tổng hợp hoặc từng phần, sử dụng đúng dữ liệu ngày/chỉ số đang được chọn."),
+    "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
+    "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
+}
+
+
+def setup_theme():
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
+def render_header(page: str = "home"):
+    """Full-page navigation using real query routes; not in-page scroll links."""
+    links = "".join(
+        '<a href="?page={key}" target="_self" class="{cls}" {current}>{label}</a>'.format(
+            key=key,
+            cls="vb-active" if key == page else "",
+            current='aria-current="page"' if key == page else "",
+            label=label,
+        )
+        for key, label in PAGES
+    )
     st.markdown(
-        """
+        f"""
         <div class="vb-header">
           <div class="vb-brand">
             <div class="vb-brand-bars" aria-hidden="true"><b></b><b></b><b></b></div>
             <div><div class="vb-brand-name">VN-Breadth</div>
             <div class="vb-brand-sub">STOCK MARKET BREADTH ANALYTICS</div></div>
           </div>
-          <nav class="vb-topnav" aria-label="Điều hướng chính">
-            <a href="#vn-tong-quan">Tổng quan</a>
-            <a href="#vn-du-lieu">Dữ liệu thời gian thực</a>
-            <a href="#vn-chi-bao">Chỉ báo tài chính</a>
-            <a href="#vn-lich-su">Lịch sử 10 phiên</a>
-            <a href="#vn-co-phieu">Cổ phiếu</a>
-            <a href="#vn-pdf">Báo cáo PDF</a>
-            <a href="#vn-ho-tro">Hỗ trợ</a>
+          <nav class="vb-topnav" aria-label="Các trang của VN-Breadth">
+            {links}
           </nav>
         </div>
-        <div class="vb-subnav">
-          <a href="#vn-tong-quan">Tổng quan thị trường</a>
-          <a href="#vn-du-lieu">Biểu đồ chỉ số</a>
-          <a href="#vn-do-rong">Độ rộng thị trường</a>
-          <a href="#vn-chi-bao">Phân tích nhiều phiên</a>
-          <a href="#vn-chat-luong">Chất lượng dữ liệu</a>
-          <a href="#vn-co-phieu">Rổ cổ phiếu</a>
-          <a href="#vn-pdf">Tải báo cáo</a>
-        </div>
-        <section class="vb-hero" aria-label="Giới thiệu VN-Breadth">
-          <h1>VN-Breadth | Phân tích độ rộng thị trường</h1>
-          <p>Dữ liệu chứng khoán Việt Nam từ VPBankS NEO WebSocket, lưu trữ SQLite,
-          phân tích độ rộng và lệch pha, theo dõi tối đa 10 phiên và xuất PDF theo từng phần.</p>
+        """, unsafe_allow_html=True,
+    )
+
+
+def render_home_hero():
+    st.markdown(
+        """
+        <section class="vb-hero" aria-label="VN-Breadth là gì?">
+          <div class="vb-page-kicker">NỀN TẢNG NGHIÊN CỨU THỊ TRƯỜNG CHỨNG KHOÁN VIỆT NAM</div>
+          <h1>Thấy nhiều hơn một con số VNINDEX</h1>
+          <p>VN-Breadth là website phân tích <strong>độ rộng thị trường chứng khoán</strong>:
+          không chỉ theo dõi điểm chỉ số mà còn quan sát bao nhiêu mã đang tăng,
+          giảm, đứng giá và liệu diễn biến chỉ số có đồng thuận với phần lớn cổ phiếu hay không.</p>
         </section>
-        """,
-        unsafe_allow_html=True,
+        """, unsafe_allow_html=True,
     )
 
 
 def render_feature_cards():
-    # Links target real dashboard sections. No hypothetical integrations.
+    features = [
+        ("overview", "▥", "TỔNG QUAN THỊ TRƯỜNG", "Điểm chỉ số, Breadth Ratio và cảnh báo lệch pha."),
+        ("market", "↗", "DIỄN BIẾN THEO PHÚT", "Biểu đồ tương tác có thể phát lại và tra cứu dữ liệu."),
+        ("indicators", "∑", "CHỈ BÁO TÀI CHÍNH", "Net Breadth, A/D Line và thay đổi thanh khoản."),
+        ("stocks", "▤", "DANH SÁCH CỔ PHIẾU", "Rổ VNINDEX/VN30, bảng lọc và xuất CSV."),
+    ]
+    cards = "".join(
+        f"""
+        <a href="?page={key}" target="_self" class="vb-feature">
+          <div class="vb-feature-graphic"><span class="vb-feature-icon">{icon}</span></div>
+          <div class="vb-feature-body">
+            <div class="vb-feature-title">{title}</div>
+            <div class="vb-feature-desc">{desc}</div>
+          </div>
+        </a>
+        """
+        for key, icon, title, desc in features
+    )
+    st.markdown(f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>',
+                unsafe_allow_html=True)
+
+
+def render_home_intro():
     st.markdown(
         """
-        <nav class="vb-feature-grid" aria-label="Khám phá chức năng">
-          <a href="#vn-tong-quan" class="vb-feature">
-            <div class="vb-feature-graphic"><span class="vb-feature-icon">▥</span></div>
-            <div class="vb-feature-body">
-              <div class="vb-feature-title">TỔNG QUAN THỊ TRƯỜNG</div>
-              <div class="vb-feature-desc">Điểm chỉ số, chênh lệch tăng giảm và trạng thái lệch pha.</div>
-            </div>
-          </a>
-          <a href="#vn-chi-bao" class="vb-feature">
-            <div class="vb-feature-graphic"><span class="vb-feature-icon">∑</span></div>
-            <div class="vb-feature-body">
-              <div class="vb-feature-title">CHỈ BÁO TÀI CHÍNH</div>
-              <div class="vb-feature-desc">Breadth Ratio, Net Breadth, A/D Line và thanh khoản.</div>
-            </div>
-          </a>
-          <a href="#vn-lich-su" class="vb-feature">
-            <div class="vb-feature-graphic"><span class="vb-feature-icon">↗</span></div>
-            <div class="vb-feature-body">
-              <div class="vb-feature-title">LỊCH SỬ NHIỀU PHIÊN</div>
-              <div class="vb-feature-desc">So sánh độ rộng với VNINDEX hoặc VN30 trong 5–10 phiên.</div>
-            </div>
-          </a>
-          <a href="#vn-co-phieu" class="vb-feature">
-            <div class="vb-feature-graphic"><span class="vb-feature-icon">▤</span></div>
-            <div class="vb-feature-body">
-              <div class="vb-feature-title">CỔ PHIẾU THEO RỔ</div>
-              <div class="vb-feature-desc">Danh sách cổ phiếu nhận được, bộ lọc và xuất dữ liệu CSV.</div>
-            </div>
-          </a>
-        </nav>
-        """,
-        unsafe_allow_html=True,
+        <section class="vb-home-intro">
+          <div class="vb-section-tag">GIỚI THIỆU DỰ ÁN</div>
+          <h2>VN-Breadth dùng để làm gì?</h2>
+          <p>Với dữ liệu WebSocket từ VPBankS NEO được giải mã Avro và lưu ở SQLite,
+          website giúp người nghiên cứu theo dõi mức độ tham gia của các cổ phiếu
+          vào xu hướng thị trường. Dữ liệu chỉ số, cổ phiếu và số liệu tích lũy
+          được thể hiện bằng biểu đồ, bảng lọc và báo cáo PDF có thể tải về.</p>
+          <p>Điểm quan trọng: <strong>chỉ số tăng không nhất thiết nghĩa là
+          phần lớn cổ phiếu tăng</strong>. VN-Breadth giúp người xem đối chiếu hai chiều
+          thông tin đó, đồng thời hiển thị cảnh báo khi chưa đủ dữ liệu để kết luận.</p>
+        </section>
+        <div class="vb-home-steps">
+          <div class="vb-home-step">
+            <span class="vb-step-number">01 · THU THẬP</span>
+            <h3>Nhận và lưu dữ liệu</h3>
+            <p>NEO WebSocket → Avro → SQLite; dữ liệu đã lưu được web đọc ở chế độ chỉ đọc.</p>
+          </div>
+          <div class="vb-home-step">
+            <span class="vb-step-number">02 · PHÂN TÍCH</span>
+            <h3>Đánh giá độ rộng</h3>
+            <p>Đối chiếu điểm chỉ số, mã tăng – giảm, Breadth Ratio và các chuỗi đủ độ phủ.</p>
+          </div>
+          <div class="vb-home-step">
+            <span class="vb-step-number">03 · KHAI THÁC</span>
+            <h3>Tra cứu và báo cáo</h3>
+            <p>Chọn phiên và rổ, đọc biểu đồ tương tác, xuất CSV hoặc PDF thực tế.</p>
+          </div>
+        </div>
+        <a class="vb-home-cta" href="?page=overview" target="_self">Khám phá dữ liệu thị trường&nbsp; →</a>
+        <div class="vb-research-notice">
+          <strong>Thông tin minh bạch:</strong> VN-Breadth là đồ án nghiên cứu học thuật,
+          không đưa ra khuyến nghị đầu tư. Dữ liệu chỉ phản ánh những phiên và mã thực sự
+          đã thu thập; thời điểm ngoài giờ giao dịch không có nghĩa là feed đang phát bản tin mới.
+        </div>
+        """, unsafe_allow_html=True,
     )
 
 
-def section_anchor(section_id: str, label: str = ""):
-    """A real HTML anchor for the actual functional section below."""
-    if label:
-        st.markdown(
-            f'<div id="{section_id}" class="vb-section-anchor"></div>'
-            f'<div class="vb-section-tag">{label}</div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        st.markdown(f'<div id="{section_id}" class="vb-section-anchor"></div>',
-                    unsafe_allow_html=True)
+def render_page_intro(page: str):
+    kicker, title, desc = PAGE_INFO[page]
+    st.markdown(
+        f"""
+        <section class="vb-page-hero">
+          <div class="vb-page-kicker">{kicker}</div>
+          <h1>{title}</h1>
+          <p>{desc}</p>
+        </section>
+        """, unsafe_allow_html=True,
+    )
+
+
+def render_support_page():
+    st.markdown(
+        """
+        <div class="vb-support-list">
+          <div class="vb-support-item">
+            <h3>✉ Email · Ms. Nghi</h3>
+            <p><a href="mailto:nghivhgk24414h@st.uel.edu.vn">nghivhgk24414h@st.uel.edu.vn</a></p>
+            <p>Liên hệ qua email để trao đổi về dự án hoặc phản hồi lỗi website.</p>
+          </div>
+          <div class="vb-support-item">
+            <h3>☎ Điện thoại</h3>
+            <p><a href="tel:+84886364653">0886364653</a></p>
+            <p>Nhấn vào số trên thiết bị hỗ trợ gọi điện.</p>
+          </div>
+          <div class="vb-support-item">
+            <h3>⌖ Địa chỉ</h3>
+            <p>669 Đỗ Mười, Khu phố 13,<br>
+            phường Linh Xuân, TP. Hồ Chí Minh</p>
+          </div>
+        </div>
+        """, unsafe_allow_html=True,
+    )
 
 
 def render_footer():
+    nav = "".join(
+        f'<p><a href="?page={key}" target="_self">{label}</a></p>'
+        for key, label in (("home", "Trang chủ"), ("overview", "Tổng quan"),
+                           ("indicators", "Chỉ báo"), ("stocks", "Cổ phiếu"),
+                           ("reports", "Báo cáo PDF"))
+    )
     st.markdown(
-        """
-        <footer id="vn-ho-tro" class="vb-footer">
+        f"""
+        <footer class="vb-footer">
           <div>
             <div class="vb-footer-brand">▥ VN-Breadth</div>
-            <p>Hệ thống phân tích độ rộng thị trường chứng khoán Việt Nam.</p>
-            <p>Đồ án nghiên cứu tài chính; không phải khuyến nghị đầu tư.</p>
-            <p class="vb-footer-meta">Nguồn dữ liệu: VPBankS NEO API · Thời gian: Asia/Ho_Chi_Minh</p>
+            <p>Phân tích độ rộng thị trường chứng khoán Việt Nam.</p>
+            <p>Đồ án học thuật · Không phải khuyến nghị đầu tư.</p>
+            <p class="vb-footer-meta">Nguồn: VPBankS NEO API · Múi giờ: Việt Nam</p>
           </div>
           <div>
-            <h3>Chức năng</h3>
-            <p><a href="#vn-tong-quan">Tổng quan thị trường</a></p>
-            <p><a href="#vn-chi-bao">Chỉ báo và phân kỳ</a></p>
-            <p><a href="#vn-co-phieu">Danh sách cổ phiếu</a></p>
-            <p><a href="#vn-pdf">Xuất báo cáo PDF</a></p>
+            <h3>Khám phá website</h3>
+            {nav}
           </div>
           <div>
             <h3>Liên hệ hỗ trợ · Ms. Nghi</h3>
