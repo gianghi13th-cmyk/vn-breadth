@@ -5,6 +5,7 @@ No Streamlit server, credentials, SQLite writes or external network required.
 import ast
 import re
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +58,30 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertIn('method="animate"', self.dashboard)
         self.assertIn('return add_chart_playback(fig', self.dashboard)
         self.assertIn("prefers-reduced-motion", self.theme)
+
+    def test_multiline_html_never_leaks_raw_markup(self):
+        # Regression: Streamlit Markdown treats 4-space-indented HTML on a
+        # subsequent line as source code instead of rendered feature cards.
+        from src.app.purple_theme import (
+            render_feature_cards, render_home_intro, render_footer, render_header,
+        )
+
+        for renderer in (
+            render_feature_cards, render_home_intro, render_footer, render_header,
+        ):
+            with self.subTest(renderer=renderer.__name__):
+                with patch("src.app.purple_theme.st.markdown") as markdown:
+                    renderer()
+                    html = markdown.call_args.args[0]
+                    self.assertNotIn("\\n", html)
+                    self.assertTrue(markdown.call_args.kwargs["unsafe_allow_html"])
+                    self.assertTrue(html.strip().startswith("<"))
+
+        with patch("src.app.purple_theme.st.markdown") as markdown:
+            render_feature_cards()
+            html = markdown.call_args.args[0]
+            self.assertEqual(html.count('class="vb-feature"'), 4)
+            self.assertEqual(html.count('target="_self"'), 4)
 
     def test_support_details_no_inert_links_or_language_toggle(self):
         self.assertIn("nghivhgk24414h@st.uel.edu.vn", self.theme)
