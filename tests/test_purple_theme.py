@@ -59,29 +59,39 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertIn('return add_chart_playback(fig', self.dashboard)
         self.assertIn("prefers-reduced-motion", self.theme)
 
-    def test_multiline_html_never_leaks_raw_markup(self):
-        # Regression: Streamlit Markdown treats 4-space-indented HTML on a
-        # subsequent line as source code instead of rendered feature cards.
+    def test_project_html_uses_st_html_not_markdown(self):
+        # Regression: only card #1 rendered while subsequent cards showed
+        # raw <a href> source. st.html bypasses Markdown parsing.
         from src.app.purple_theme import (
             render_feature_cards, render_home_intro, render_footer, render_header,
+            render_page_intro, render_support_page, render_home_hero,
         )
 
-        for renderer in (
-            render_feature_cards, render_home_intro, render_footer, render_header,
-        ):
+        renderers = (
+            (render_feature_cards, {}),
+            (render_home_intro, {}),
+            (render_footer, {}),
+            (render_header, {}),
+            (render_page_intro, {"page": "overview"}),
+            (render_support_page, {}),
+            (render_home_hero, {}),
+        )
+        for renderer, kwargs in renderers:
             with self.subTest(renderer=renderer.__name__):
-                with patch("src.app.purple_theme.st.markdown") as markdown:
-                    renderer()
-                    html = markdown.call_args.args[0]
-                    self.assertNotIn("\n", html)
-                    self.assertTrue(markdown.call_args.kwargs["unsafe_allow_html"])
-                    self.assertTrue(html.strip().startswith("<"))
+                with patch("src.app.purple_theme.st.html") as html, patch("src.app.purple_theme.st.markdown") as markdown:
+                    renderer(**kwargs)
+                    html.assert_called_once()
+                    markdown.assert_not_called()
+                    markup = html.call_args.args[0]
+                    self.assertTrue(markup.lstrip().startswith("<"))
 
-        with patch("src.app.purple_theme.st.markdown") as markdown:
+        with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards()
-            html = markdown.call_args.args[0]
-            self.assertEqual(html.count('class="vb-feature"'), 4)
-            self.assertEqual(html.count('target="_self"'), 4)
+            markup = html.call_args.args[0]
+            self.assertEqual(markup.count('class="vb-feature"'), 4)
+            self.assertEqual(markup.count('target="_self"'), 4)
+            for page in ("overview", "market", "indicators", "stocks"):
+                self.assertIn(f'href="?page={page}"', markup)
 
     def test_support_details_no_inert_links_or_language_toggle(self):
         self.assertIn("nghivhgk24414h@st.uel.edu.vn", self.theme)
