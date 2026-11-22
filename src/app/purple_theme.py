@@ -436,7 +436,11 @@ def render_feature_cards():
         """
         for key, icon, title, desc in features
     )
-    st.markdown(f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>',
+    # Markdown treats HTML lines indented by 4+ spaces as code blocks.
+    # The cards are generated from a multiline template: compact them first,
+    # otherwise the second/third card may appear as raw <a> and <div> text.
+    cards_html = f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>'
+    st.markdown("".join(line.strip() for line in cards_html.splitlines()),
                 unsafe_allow_html=True)
 
 
