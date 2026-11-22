@@ -88,38 +88,63 @@ def number(value, decimals: int = 2) -> str:
     return "N/A" if value is None else f"{value:,.{decimals}f}"
 
 
+def chart_theme() -> dict:
+    """Theme-aware Plotly colors (keeps charts legible in Light and Dark)."""
+    if normalise_theme(st.query_params.get("theme", "light")) == "dark":
+        return {
+            "paper": "#281936", "grid": "#4B365C", "text": "#F0E2F6",
+            "line": "#D8A7FF", "marker": "#FFB17E",
+            "hover": "#38244B", "menu": "#38244B", "stroke": "#694C7B",
+        }
+    return {
+        "paper": "#FFFFFF", "grid": "#F0E7F4", "text": "#4B2D61",
+        "line": "#6E2A91", "marker": "#FF792D",
+        "hover": "#F9F0FD", "menu": "#F4ECF8", "stroke": "#E4D4EA",
+    }
+
+
 def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
+    palette = chart_theme()
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=df["plot_time"], y=df[column], name=label,
-        mode="lines+markers", line={"width": 2.6, "color": "#6E2A91"},
-        marker={"size": 4, "color": "#FF792D"}
+        mode="lines+markers", line={"width": 2.7, "color": palette["line"]},
+        marker={"size": 4, "color": palette["marker"]}
     ))
     fig.update_layout(
         height=340, margin={"l": 12, "r": 12, "t": 18, "b": 12},
         xaxis_title="Giờ Việt Nam", yaxis_title=unit,
         hovermode="x unified", showlegend=False,
-        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
-        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"},
+        plot_bgcolor=palette["paper"], paper_bgcolor=palette["paper"],
+        font={"color": palette["text"], "family": "Montserrat, Segoe UI, sans-serif"},
+        hoverlabel={"bgcolor": palette["hover"], "font": {"color": palette["text"]}},
+        xaxis={"gridcolor": palette["grid"], "showspikes": True,
+               "spikecolor": palette["marker"], "spikemode": "across"},
+        yaxis={"gridcolor": palette["grid"]},
     )
     return add_chart_playback(fig, df["plot_time"], df[column])
 
 
 def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
     """Categorical session dates: never display microsecond ticks for one-day data."""
+    palette = chart_theme()
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=df["trading_date"].astype(str), y=df[column],
         name=label, mode="lines+markers",
-        line={"width": 2.6, "color": "#6E2A91"},
-        marker={"size": 7, "color": "#FF792D"},
+        line={"width": 2.7, "color": palette["line"]},
+        marker={"size": 7, "color": palette["marker"]},
     ))
     fig.update_layout(
         height=315, margin={"l": 12, "r": 12, "t": 18, "b": 12},
         xaxis_title="Ngày giao dịch", yaxis_title=unit,
         hovermode="x unified", showlegend=False,
-        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
-        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"},
+        plot_bgcolor=palette["paper"], paper_bgcolor=palette["paper"],
+        font={"color": palette["text"], "family": "Montserrat, Segoe UI, sans-serif"},
+        hoverlabel={"bgcolor": palette["hover"], "font": {"color": palette["text"]}},
+        xaxis={"gridcolor": palette["grid"], "showspikes": True,
+               "spikecolor": palette["marker"], "spikemode": "across"},
+        yaxis={"gridcolor": palette["grid"]},
     )
     fig.update_xaxes(type="category")
     return add_chart_playback(fig, df["trading_date"].astype(str), df[column])
@@ -145,19 +170,21 @@ def add_chart_playback(fig: go.Figure, x_values, y_values, max_frames: int = 26)
         )
         for end in frame_ends
     ]
+    palette = chart_theme()
     fig.update_layout(
         margin={"l": 12, "r": 12, "t": 68, "b": 12},
         updatemenus=[dict(
             type="buttons", direction="left",
             x=1, xanchor="right", y=1.17, yanchor="top",
-            bgcolor="#F4ECF8", bordercolor="#E4D4EA", font={"color": "#51146B", "size": 11},
+            bgcolor=palette["menu"], bordercolor=palette["stroke"],
+            font={"color": palette["text"], "size": 11},
             showactive=False,
             buttons=[
-                dict(label="▶ Phát diễn biến", method="animate",
+                dict(label="Phát diễn biến", method="animate",
                      args=[None, dict(frame=dict(duration=90, redraw=False),
                                       transition=dict(duration=0),
                                       fromcurrent=False, mode="immediate")]),
-                dict(label="Ⅱ Dừng", method="animate",
+                dict(label="Dừng", method="animate",
                      args=[[None], dict(frame=dict(duration=0, redraw=False),
                                         transition=dict(duration=0), mode="immediate")]),
             ],
@@ -215,7 +242,7 @@ def render_market(df: pd.DataFrame, last):
     with st.expander("Biểu đồ Net Breadth theo phút"):
         st.plotly_chart(plot_line(df, "net_breadth", "Net Breadth", "%"), width="stretch")
 
-    st.caption("Tương tác biểu đồ: rê chuột để xem giá trị, kéo để phóng to; nút ▶ Phát diễn biến sẽ dựng lại đường biểu đồ từ các quan sát thật.")
+    st.caption("Tương tác biểu đồ: rê chuột để xem giá trị, kéo để phóng to; nút Phát diễn biến sẽ dựng lại đường biểu đồ từ các quan sát thật.")
 
     st.subheader("Số mã tăng, giảm và đứng giá")
     counts = go.Figure()
@@ -223,12 +250,15 @@ def render_market(df: pd.DataFrame, last):
         palette = {"advances": "#7D43A1", "declines": "#D64E64", "no_change": "#FF9B52"}
         counts.add_trace(go.Bar(x=df["plot_time"], y=df[field], name=name,
                                 marker_color=palette[field]))
+    palette = chart_theme()
     counts.update_layout(
         height=330, barmode="group", hovermode="x unified",
         margin={"l": 12, "r": 12, "t": 18, "b": 12},
         xaxis_title="Giờ Việt Nam", yaxis_title="Số mã",
-        plot_bgcolor="#FFFFFF", paper_bgcolor="#FFFFFF", font={"color": "#4B2D61"},
-        xaxis={"gridcolor": "#F0E7F4"}, yaxis={"gridcolor": "#F0E7F4"}
+        plot_bgcolor=palette["paper"], paper_bgcolor=palette["paper"],
+        font={"color": palette["text"]},
+        hoverlabel={"bgcolor": palette["hover"], "font": {"color": palette["text"]}},
+        xaxis={"gridcolor": palette["grid"]}, yaxis={"gridcolor": palette["grid"]}
     )
     st.plotly_chart(counts, width="stretch")
     st.caption("Công thức: Breadth Ratio = A / (A + D) × 100%; A − D = số mã tăng − số mã giảm. Mã đứng giá không nằm trong mẫu số.")
