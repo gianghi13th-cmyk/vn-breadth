@@ -602,7 +602,7 @@ def _stocks(story, sty, context):
             f"ngày {membership.get('as_of')}. Nếu khác ngày dữ liệu, "
             "cần tránh khẳng định chắc chắn quy mô của tập thành phần trong phiên.", sty,"small",
         ))
-    ranked = sorted(usable, key=lambda x:x[1], reverse=True)
+    ranked = sorted((pair for pair in usable if pair[1] > 0), key=lambda x:x[1], reverse=True)
     story.append(_p("Các cổ phiếu tăng mạnh nhất trong mẫu đã lưu", sty, "h"))
     _table(story, sty, ["Mã", "Giá gần nhất", "Biến động (%)", "NĐTNN ròng (tỷ đồng)"],
            [(r.get("symbol","N/A"),_fmt(r.get("close_price"),0),
@@ -617,7 +617,7 @@ def _stocks(story, sty, context):
              _signed(v,2),
              _signed(_float(r.get("foreign_net_value"))/1e9,2)
              if _float(r.get("foreign_net_value")) is not None else "N/A")
-            for r,v in sorted(usable,key=lambda x:x[1])[:7]],
+            for r,v in sorted((pair for pair in usable if pair[1] < 0),key=lambda x:x[1])[:7]],
            [.16,.28,.25,.31], cap=7)
     story.append(_p(
         "Đây chỉ là quan sát cuối được nhận của từng mã, không phải bảng xếp hạng "
