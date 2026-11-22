@@ -626,8 +626,11 @@ DARK_CSS = r"""
 </style>
 """
 
-def setup_theme():
+def setup_theme(mode: str = "light"):
     st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(ENHANCED_CSS, unsafe_allow_html=True)
+    if normalise_theme(mode) == "dark":
+        st.markdown(DARK_CSS, unsafe_allow_html=True)
 
 
 def render_html(markup: str):
@@ -640,16 +643,28 @@ def render_html(markup: str):
     st.html(markup)
 
 
-def render_header(page: str = "home"):
-    """Full-page navigation using real query routes; not in-page scroll links."""
+def render_header(page: str = "home", mode: str = "light"):
+    """Each actual page gets a consistent vector-icon nav and mode switch."""
+    mode = normalise_theme(mode)
     links = "".join(
-        '<a href="?page={key}" target="_self" class="{cls}" {current}>{label}</a>'.format(
-            key=key,
+        '<a href="{href}" target="_self" class="{cls}" {current}>'
+        '{icon}<span>{label}</span></a>'.format(
+            href=page_url(key, mode),
             cls="vb-active" if key == page else "",
             current='aria-current="page"' if key == page else "",
+            icon=icon_svg(PAGE_ICONS[key], 16),
             label=label,
         )
         for key, label in PAGES
+    )
+    next_mode = "dark" if mode == "light" else "light"
+    theme_icon = icon_svg("moon" if next_mode == "dark" else "sun", 17)
+    theme_label = "Chế độ tối" if next_mode == "dark" else "Chế độ sáng"
+    switch = (
+        f'<a class="vb-theme-link" target="_self" '
+        f'href="{page_url(page, next_mode)}" role="button" '
+        f'aria-label="Chuyển sang {theme_label.lower()}" '
+        f'title="{theme_label}">{theme_icon}<span>{theme_label}</span></a>'
     )
     render_html(
         f"""
@@ -661,6 +676,7 @@ def render_header(page: str = "home"):
           </div>
           <nav class="vb-topnav" aria-label="Các trang của VN-Breadth">
             {links}
+            {switch}
           </nav>
         </div>
         """
