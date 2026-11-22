@@ -6,6 +6,7 @@ Every navigation link opens a real routed page; no placeholder menu actions.
 from __future__ import annotations
 
 import streamlit as st
+from urllib.parse import quote
 
 PURPLE = "#51146B"
 PURPLE_DARK = "#3C0C53"
@@ -400,14 +401,113 @@ PAGE_ICONS = {
 
 
 def icon_svg(name: str, size: int = 18) -> str:
-    """Professional stroke SVG element. Name must be one of our trusted icons."""
-    paths = ICON_PATHS[name]
+    """Render a CSS-masked SVG element with no inline <svg> HTML.
+
+    Streamlit sanitizes st.html and can silently drop inline SVG markup.
+    CSS masks still use professionally drawn SVG vector paths, but the
+    HTML sent to st.html contains only a plain safe <span>.
+    """
+    if name not in ICON_PATHS:
+        raise KeyError(name)
     return (
-        f'<svg class="vb-icon" width="{size}" height="{size}" '
-        'viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
-        f'aria-hidden="true" focusable="false">{paths}</svg>'
+        f'<span class="vb-icon vb-icon-{name} vb-icon-size-{int(size)}" '
+        'aria-hidden="true"></span>'
     )
+
+
+def vector_icon_css() -> str:
+    """Encode designer SVG art as CSS masks, outside sanitized st.html."""
+    css = [
+        ".vb-icon {display:inline-block;flex:none;vertical-align:middle;"
+        "width:18px;height:18px;background-color:currentColor;"
+        "-webkit-mask-position:center;mask-position:center;"
+        "-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;"
+        "-webkit-mask-size:contain;mask-size:contain;}",
+    ]
+    for size in (16, 17, 18, 20, 25, 34):
+        css.append(f".vb-icon-size-{size}{{width:{size}px;height:{size}px;}}")
+    for name, paths in ICON_PATHS.items():
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" '
+            'viewBox="0 0 24 24" fill="none" stroke="#000000" '
+            'stroke-width="1.8" stroke-linecap="round" '
+            f'stroke-linejoin="round">{paths}</svg>'
+        )
+        uri = "data:image/svg+xml," + quote(svg, safe="")
+        css.append(
+            f'.vb-icon-{name}{{-webkit-mask-image:url("{uri}");'
+            f'mask-image:url("{uri}");}}'
+        )
+    return "\n".join(css)
+
+
+def hero_chart_css() -> str:
+    """Vector background for the conceptual hero chart, without inline SVG."""
+    svg = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 230">
+      <defs>
+        <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#FF9B60" stop-opacity=".28"/>
+          <stop offset="1" stop-color="#FF9B60" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="b" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#E3C1FF" stop-opacity=".18"/>
+          <stop offset="1" stop-color="#E3C1FF" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g stroke="#FFFFFF" stroke-opacity=".13" stroke-width="1">
+        <path d="M12 30H417M12 75H417M12 120H417M12 165H417M12 210H417"/>
+        <path d="M58 15V213M136 15V213M214 15V213M292 15V213M370 15V213"/>
+      </g>
+      <path d="M14 186L67 180 114 161 160 166 207 128 258 137 308 93 362 106 414 52V215H14Z" fill="url(#a)"/>
+      <path d="M14 194L66 177 115 183 159 140 206 153 257 116 310 126 365 83 414 98V215H14Z" fill="url(#b)"/>
+      <path d="M14 186L67 180 114 161 160 166 207 128 258 137 308 93 362 106 414 52"
+            fill="none" stroke="#FFB17E" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M14 194L66 177 115 183 159 140 206 153 257 116 310 126 365 83 414 98"
+            fill="none" stroke="#E3C1FF" stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="414" cy="52" r="6" fill="#FFB17E" stroke="#FFFFFF" stroke-width="2"/>
+      <circle cx="365" cy="83" r="4" fill="#E3C1FF"/>
+    </svg>
+    """
+    uri = "data:image/svg+xml," + quote(" ".join(svg.split()), safe="")
+    return f"""
+    .vb-hero-visual .vb-illustration {{
+        position:relative; display:block;
+        width:100%; aspect-ratio:430 / 230; min-height:165px;
+        background-image:url("{uri}");
+        background-position:center; background-size:100% 100%;
+        background-repeat:no-repeat;
+        overflow:hidden;
+        animation:vb-chart-arrive 1s ease-out both;
+    }}
+    .vb-hero-visual .vb-illustration::after {{
+        content:""; position:absolute; inset:0;pointer-events:none;
+        background:linear-gradient(105deg,transparent 38%,#FFFFFF16 50%,transparent 61%);
+        transform:translateX(-120%);
+        animation:vb-chart-scan 7s ease-in-out 1s infinite;
+    }}
+    .vb-chart-legend {{
+        display:flex;flex-wrap:wrap;align-items:center;gap:16px;
+        margin:7px 0 10px;font-size:.65rem;font-weight:700;color:#E4D4F1;
+    }}
+    .vb-chart-legend span {{display:inline-flex;align-items:center;gap:6px;}}
+    .vb-chart-legend i {{
+        display:inline-block;width:20px;height:3px;border-radius:3px;background:#FFB17E;
+    }}
+    .vb-chart-legend span:nth-child(2) i {{background:#E3C1FF;}}
+    @keyframes vb-chart-arrive {{
+        from {{opacity:0;transform:translateY(8px) scale(.985);}}
+        to {{opacity:1;transform:translateY(0) scale(1);}}
+    }}
+    @keyframes vb-chart-scan {{
+        0%,12% {{transform:translateX(-120%);}}
+        55%,100% {{transform:translateX(120%);}}
+    }}
+    @media(prefers-reduced-motion:reduce){{
+      .vb-hero-visual .vb-illustration,
+      .vb-hero-visual .vb-illustration::after {{animation:none!important;}}
+    }}
+    """
 
 
 def normalise_theme(value: str | None) -> str:
@@ -628,7 +728,7 @@ DARK_CSS = r"""
 
 def setup_theme(mode: str = "light"):
     st.markdown(CSS, unsafe_allow_html=True)
-    st.markdown(ENHANCED_CSS, unsafe_allow_html=True)
+    st.markdown(ENHANCED_CSS.replace("</style>", vector_icon_css() + "\n" + hero_chart_css() + "\n</style>"), unsafe_allow_html=True)
     if normalise_theme(mode) == "dark":
         st.markdown(DARK_CSS, unsafe_allow_html=True)
 
@@ -715,34 +815,12 @@ def render_home_hero(mode: str = "light"):
               {icon_svg("market", 18)} Phân tích độ rộng
               <span class="vb-hero-visual-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             </div>
-            <svg class="vb-illustration" viewBox="0 0 430 243" fill="none"
-                 xmlns="http://www.w3.org/2000/svg" role="img"
-                 aria-label="Minh họa hai đường xu hướng, không phải dữ liệu thực">
-              <defs>
-                <linearGradient id="vb-hero-area" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#FF9B60" stop-opacity=".34"/>
-                  <stop offset="100%" stop-color="#FF9B60" stop-opacity="0"/>
-                </linearGradient>
-                <linearGradient id="vb-hero-area-purple" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#DDB4FF" stop-opacity=".19"/>
-                  <stop offset="100%" stop-color="#DDB4FF" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <g stroke="#FFFFFF" stroke-opacity=".13" stroke-width="1">
-                <path d="M12 30H417M12 76H417M12 122H417M12 168H417M12 214H417"/>
-                <path d="M58 16V219M136 16V219M214 16V219M292 16V219M370 16V219"/>
-              </g>
-              <path d="M14 186 L67 180 L114 161 L160 166 L207 128 L258 137 L308 93 L362 106 L414 52 L414 219 L14 219 Z"
-                    fill="url(#vb-hero-area)"/>
-              <path d="M14 194 L66 177 L115 183 L159 140 L206 153 L257 116 L310 126 L365 83 L414 98 L414 219 L14 219 Z"
-                    fill="url(#vb-hero-area-purple)"/>
-              <path class="vb-hero-chart-line" d="M14 186 L67 180 L114 161 L160 166 L207 128 L258 137 L308 93 L362 106 L414 52"
-                    stroke="#FFAF72" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path class="vb-hero-chart-line-alt" d="M14 194 L66 177 L115 183 L159 140 L206 153 L257 116 L310 126 L365 83 L414 98"
-                    stroke="#E3C1FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="414" cy="52" r="6" fill="#FFAF72" stroke="#FFFFFF" stroke-width="2"/>
-              <circle cx="365" cy="83" r="4.5" fill="#E3C1FF"/>
-            </svg>
+            <div class="vb-illustration" role="img"
+                 aria-label="Hai đường xu hướng minh họa, không phải số liệu giao dịch thực"></div>
+            <div class="vb-chart-legend" aria-hidden="true">
+              <span><i></i> Xu hướng chỉ số</span>
+              <span><i></i> Độ rộng thị trường</span>
+            </div>
             <div class="vb-hero-visual-bottom">
               <span class="vb-hero-visual-caption">ĐỒ THỊ MINH HỌA</span>
               <span>Không phải số liệu giao dịch thực</span>
