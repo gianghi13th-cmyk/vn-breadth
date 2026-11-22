@@ -376,6 +376,12 @@ def setup_theme():
     st.markdown(CSS, unsafe_allow_html=True)
 
 
+def render_html(markup: str):
+    """Render HTML as one block, never as indented Markdown code fences."""
+    st.markdown("".join(line.strip() for line in markup.splitlines()),
+                unsafe_allow_html=True)
+
+
 def render_header(page: str = "home"):
     """Full-page navigation using real query routes; not in-page scroll links."""
     links = "".join(
@@ -387,7 +393,7 @@ def render_header(page: str = "home"):
         )
         for key, label in PAGES
     )
-    st.markdown(
+    render_html(
         f"""
         <div class="vb-header">
           <div class="vb-brand">
@@ -399,12 +405,12 @@ def render_header(page: str = "home"):
             {links}
           </nav>
         </div>
-        """, unsafe_allow_html=True,
+        """
     )
 
 
 def render_home_hero():
-    st.markdown(
+    render_html(
         """
         <section class="vb-hero" aria-label="VN-Breadth là gì?">
           <div class="vb-page-kicker">NỀN TẢNG NGHIÊN CỨU THỊ TRƯỜNG CHỨNG KHOÁN VIỆT NAM</div>
@@ -413,7 +419,7 @@ def render_home_hero():
           không chỉ theo dõi điểm chỉ số mà còn quan sát bao nhiêu mã đang tăng,
           giảm, đứng giá và liệu diễn biến chỉ số có đồng thuận với phần lớn cổ phiếu hay không.</p>
         </section>
-        """, unsafe_allow_html=True,
+        """
     )
 
 
@@ -445,7 +451,7 @@ def render_feature_cards():
 
 
 def render_home_intro():
-    st.markdown(
+    render_html(
         """
         <section class="vb-home-intro">
           <div class="vb-section-tag">GIỚI THIỆU DỰ ÁN</div>
@@ -481,25 +487,25 @@ def render_home_intro():
           không đưa ra khuyến nghị đầu tư. Dữ liệu chỉ phản ánh những phiên và mã thực sự
           đã thu thập; thời điểm ngoài giờ giao dịch không có nghĩa là feed đang phát bản tin mới.
         </div>
-        """, unsafe_allow_html=True,
+        """
     )
 
 
 def render_page_intro(page: str):
     kicker, title, desc = PAGE_INFO[page]
-    st.markdown(
+    render_html(
         f"""
         <section class="vb-page-hero">
           <div class="vb-page-kicker">{kicker}</div>
           <h1>{title}</h1>
           <p>{desc}</p>
         </section>
-        """, unsafe_allow_html=True,
+        """
     )
 
 
 def render_support_page():
-    st.markdown(
+    render_html(
         """
         <div class="vb-support-list">
           <div class="vb-support-item">
@@ -518,7 +524,7 @@ def render_support_page():
             phường Linh Xuân, TP. Hồ Chí Minh</p>
           </div>
         </div>
-        """, unsafe_allow_html=True,
+        """
     )
 
 
@@ -529,7 +535,7 @@ def render_footer():
                            ("indicators", "Chỉ báo"), ("stocks", "Cổ phiếu"),
                            ("reports", "Báo cáo PDF"))
     )
-    st.markdown(
+    render_html(
         f"""
         <footer class="vb-footer">
           <div>
@@ -550,6 +556,5 @@ def render_footer():
                phường Linh Xuân, TP. Hồ Chí Minh</p>
           </div>
         </footer>
-        """,
-        unsafe_allow_html=True,
+        """
     )
