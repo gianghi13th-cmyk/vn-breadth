@@ -75,7 +75,7 @@ class PremiumReportTests(unittest.TestCase):
 
     def test_very_sparse_rows_never_generate_fake_trend_data(self):
         diagnostics = _diagnostics([self.rows[0]], self.rows[0], "2026-11-19")
-        self.assertIsNone(diagnostics["point_delta"] - 0 if False else None)
+        self.assertEqual(diagnostics["point_delta"], 0.0)
         self.assertEqual(diagnostics["ratio_count"], 1)
         self.assertEqual(diagnostics["large_gaps"], 0)
         observed, qualified = _valid_history(self.history, "2026-11-19")
