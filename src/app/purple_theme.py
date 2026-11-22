@@ -348,10 +348,6 @@ h3 { font-size: clamp(1.1rem, 1.5vw, 1.4rem) !important; }
 """
 
 
-def setup_theme():
-    st.markdown(CSS, unsafe_allow_html=True)
-
-
 PAGES = (
     ("home", "Trang chủ"),
     ("overview", "Tổng quan"),
