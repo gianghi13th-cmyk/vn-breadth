@@ -27,7 +27,8 @@ from src.analytics.ws_breadth_analysis import (intraday_alignment, multi_session
     net_breadth, liquidity_change, session_is_well_covered, cumulative_ad_series)
 from src.app.purple_theme import (
     setup_theme, render_header, render_home_hero, render_home_intro,
-    render_feature_cards, render_page_intro, render_support_page, render_footer, PAGES,
+    render_feature_cards, render_page_intro, render_support_page, render_footer,
+    normalise_theme, PAGES,
 )
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
@@ -66,7 +67,7 @@ st.set_page_config(
     page_title="VN-Breadth | Phân tích độ rộng", page_icon="💜",
     layout="wide", initial_sidebar_state="collapsed"
 )
-setup_theme()
+setup_theme(normalise_theme(st.query_params.get("theme", "light")))
 
 
 def query(sql: str, params: tuple = ()) -> pd.DataFrame:
@@ -512,12 +513,13 @@ def dashboard():
     """Render exactly the selected route, not all modules on one scrolling page."""
     requested = st.query_params.get("page", "home")
     page = requested if requested in {key for key, _ in PAGES} else "home"
-    render_header(page)
+    mode = normalise_theme(st.query_params.get("theme", "light"))
+    render_header(page, mode)
 
     if page == "home":
-        render_home_hero()
-        render_feature_cards()
-        render_home_intro()
+        render_home_hero(mode)
+        render_feature_cards(mode)
+        render_home_intro(mode)
         if DB_PATH.is_file():
             try:
                 recent = query("""
@@ -531,17 +533,17 @@ def dashboard():
                                "Hệ thống hiển thị dữ liệu đã lưu; không suy đoán phiên kế tiếp.")
             except sqlite3.Error:
                 st.caption("Chưa đọc được tình trạng dữ liệu. Các trang phân tích sẽ báo rõ nếu thiếu dữ liệu.")
-        render_footer()
+        render_footer(mode)
         return
 
     render_page_intro(page)
     if page == "support":
         render_support_page()
-        render_footer()
+        render_footer(mode)
         return
     if not DB_PATH.is_file():
         st.error(f"Không tìm thấy dữ liệu SQLite tại: {DB_PATH}")
-        render_footer()
+        render_footer(mode)
         return
 
     try:
@@ -556,11 +558,11 @@ def dashboard():
         """)
     except sqlite3.Error as exc:
         st.error(f"Không đọc được bảng ws_index_snapshots: {exc}")
-        render_footer()
+        render_footer(mode)
         return
     if daily.empty:
         st.info("Collector chưa lưu dữ liệu chỉ số. Kiểm tra nhật ký dịch vụ WebSocket.")
-        render_footer()
+        render_footer(mode)
         return
 
     dates = daily["trading_date"].tolist()
@@ -595,7 +597,7 @@ def dashboard():
                    "mọi phút dữ liệu đều đầy đủ hoặc chính xác.")
         st.info("Mục tiêu nghiên cứu: tối thiểu 5 phiên, ưu tiên 10 phiên. "
                 "Số bản ghi không đồng nghĩa với số phiên giao dịch.")
-        render_footer()
+        render_footer(mode)
         return
 
     st.caption(
@@ -621,11 +623,11 @@ def dashboard():
         """, (chosen_date, chosen_index))
     except sqlite3.Error as exc:
         st.error(f"Không đọc được dữ liệu chỉ số: {exc}")
-        render_footer()
+        render_footer(mode)
         return
     if df.empty:
         st.warning(f"Không có bản ghi {chosen_index} cho ngày {chosen_date}.")
-        render_footer()
+        render_footer(mode)
         return
 
     numeric_fields = [
@@ -638,7 +640,7 @@ def dashboard():
     df["plot_time"] = df["plot_time"].dt.tz_convert(TZ)
     if df["plot_time"].isna().all():
         st.error("Không đọc được định dạng minute_bucket; cần kiểm tra dữ liệu thời gian.")
-        render_footer()
+        render_footer(mode)
         return
     denominator = df["advances"] + df["declines"]
     df["breadth_ratio"] = (df["advances"] / denominator.where(denominator != 0)) * 100
@@ -664,7 +666,7 @@ def dashboard():
         "Phiên thiếu dữ liệu được đánh dấu, không xem quan sát giữa phiên là đóng cửa. "
         "StockInfo dùng thời điểm máy nhận vì nguồn chưa cung cấp giờ nguồn."
     )
-    render_footer()
+    render_footer(mode)
 
 
 dashboard()
