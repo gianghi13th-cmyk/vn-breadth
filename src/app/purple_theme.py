@@ -683,15 +683,71 @@ def render_header(page: str = "home", mode: str = "light"):
     )
 
 
-def render_home_hero():
+def render_home_hero(mode: str = "light"):
+    """Stylized abstract chart: not a representation of real traded prices."""
+    overview = page_url("overview", mode)
+    reports = page_url("reports", mode)
     render_html(
-        """
-        <section class="vb-hero" aria-label="VN-Breadth là gì?">
-          <div class="vb-page-kicker">NỀN TẢNG NGHIÊN CỨU THỊ TRƯỜNG CHỨNG KHOÁN VIỆT NAM</div>
-          <h1>Thấy nhiều hơn một con số VNINDEX</h1>
-          <p>VN-Breadth là website phân tích <strong>độ rộng thị trường chứng khoán</strong>:
-          không chỉ theo dõi điểm chỉ số mà còn quan sát bao nhiêu mã đang tăng,
-          giảm, đứng giá và liệu diễn biến chỉ số có đồng thuận với phần lớn cổ phiếu hay không.</p>
+        f"""
+        <section class="vb-hero vb-hero-plus" aria-label="Giới thiệu VN-Breadth">
+          <div class="vb-hero-copy">
+            <div class="vb-page-kicker">PHÂN TÍCH THỊ TRƯỜNG CHỨNG KHOÁN VIỆT NAM</div>
+            <h1>Thấy nhiều hơn một con số VNINDEX</h1>
+            <p>VN-Breadth giúp người nghiên cứu nhìn sâu hơn điểm chỉ số:
+            bao nhiêu mã đang tăng, giảm, đứng giá và liệu xu hướng
+            chỉ số có được phần lớn cổ phiếu đồng thuận hay không.</p>
+            <div class="vb-hero-actions">
+              <a class="vb-hero-cta" target="_self" href="{overview}">
+                Xem tổng quan {icon_svg("arrow", 17)}
+              </a>
+              <a class="vb-hero-cta vb-hero-cta-secondary" target="_self" href="{reports}">
+                {icon_svg("reports", 16)} Xuất báo cáo PDF
+              </a>
+            </div>
+            <div class="vb-hero-features">
+              <span>VPBankS NEO WebSocket</span>
+              <span>Độ rộng thị trường</span>
+              <span>Dữ liệu đã lưu, không mô phỏng</span>
+            </div>
+          </div>
+          <div class="vb-hero-visual" aria-label="Đồ họa minh họa khái niệm độ rộng thị trường">
+            <div class="vb-hero-visual-title">
+              {icon_svg("market", 18)} Phân tích độ rộng
+              <span class="vb-hero-visual-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+            <svg class="vb-illustration" viewBox="0 0 430 243" fill="none"
+                 xmlns="http://www.w3.org/2000/svg" role="img"
+                 aria-label="Minh họa hai đường xu hướng, không phải dữ liệu thực">
+              <defs>
+                <linearGradient id="vb-hero-area" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FF9B60" stop-opacity=".34"/>
+                  <stop offset="100%" stop-color="#FF9B60" stop-opacity="0"/>
+                </linearGradient>
+                <linearGradient id="vb-hero-area-purple" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#DDB4FF" stop-opacity=".19"/>
+                  <stop offset="100%" stop-color="#DDB4FF" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <g stroke="#FFFFFF" stroke-opacity=".13" stroke-width="1">
+                <path d="M12 30H417M12 76H417M12 122H417M12 168H417M12 214H417"/>
+                <path d="M58 16V219M136 16V219M214 16V219M292 16V219M370 16V219"/>
+              </g>
+              <path d="M14 186 L67 180 L114 161 L160 166 L207 128 L258 137 L308 93 L362 106 L414 52 L414 219 L14 219 Z"
+                    fill="url(#vb-hero-area)"/>
+              <path d="M14 194 L66 177 L115 183 L159 140 L206 153 L257 116 L310 126 L365 83 L414 98 L414 219 L14 219 Z"
+                    fill="url(#vb-hero-area-purple)"/>
+              <path class="vb-hero-chart-line" d="M14 186 L67 180 L114 161 L160 166 L207 128 L258 137 L308 93 L362 106 L414 52"
+                    stroke="#FFAF72" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path class="vb-hero-chart-line-alt" d="M14 194 L66 177 L115 183 L159 140 L206 153 L257 116 L310 126 L365 83 L414 98"
+                    stroke="#E3C1FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="414" cy="52" r="6" fill="#FFAF72" stroke="#FFFFFF" stroke-width="2"/>
+              <circle cx="365" cy="83" r="4.5" fill="#E3C1FF"/>
+            </svg>
+            <div class="vb-hero-visual-bottom">
+              <span class="vb-hero-visual-caption">ĐỒ THỊ MINH HỌA</span>
+              <span>Không phải số liệu giao dịch thực</span>
+            </div>
+          </div>
         </section>
         """
     )
