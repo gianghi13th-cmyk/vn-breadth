@@ -73,7 +73,7 @@ class PurpleThemeTests(unittest.TestCase):
                 with patch("src.app.purple_theme.st.markdown") as markdown:
                     renderer()
                     html = markdown.call_args.args[0]
-                    self.assertNotIn("\\n", html)
+                    self.assertNotIn("\n", html)
                     self.assertTrue(markdown.call_args.kwargs["unsafe_allow_html"])
                     self.assertTrue(html.strip().startswith("<"))
 
