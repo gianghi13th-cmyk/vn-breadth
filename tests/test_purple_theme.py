@@ -50,7 +50,7 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertIn('elif page == "market":', self.dashboard)
         self.assertIn('elif page in ("history", "indicators"):', self.dashboard)
         self.assertIn('elif page in ("stocks", "reports"):', self.dashboard)
-        self.assertIn('render_home_intro()', self.dashboard)
+        self.assertIn('render_home_intro(mode)', self.dashboard)
         self.assertIn('render_page_intro(page)', self.dashboard)
         self.assertIn('render_support_page()', self.dashboard)
 
@@ -92,7 +92,15 @@ class PurpleThemeTests(unittest.TestCase):
             self.assertEqual(markup.count('class="vb-feature"'), 4)
             self.assertEqual(markup.count('target="_self"'), 4)
             for page in ("overview", "market", "indicators", "stocks"):
-                self.assertIn(f'href="?page={page}"', markup)
+                self.assertIn(f'href="?page={page}&amp;theme=light"', markup)
+
+
+        with patch("src.app.purple_theme.st.html") as html:
+            render_feature_cards(mode="dark")
+            markup = html.call_args.args[0]
+            self.assertEqual(markup.count('class="vb-feature"'), 4)
+            for page in ("overview", "market", "indicators", "stocks"):
+                self.assertIn(f'href="?page={page}&amp;theme=dark"', markup)
 
     def test_svg_elements_replace_keyboard_icons(self):
         from src.app.purple_theme import (
