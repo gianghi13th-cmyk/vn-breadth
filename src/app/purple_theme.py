@@ -1,7 +1,7 @@
 """VN-Breadth visual system: purple institutional design for Streamlit.
 
 UI-only module. No external credentials, NEO calls, database writes or JS.
-Every navigation link below has a real corresponding section on the dashboard.
+Every navigation link opens a real routed page; no placeholder menu actions.
 """
 from __future__ import annotations
 
