@@ -555,10 +555,7 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 render_stock_distribution(
                     stock_df, group_choice,
                     normalise_theme(st.query_params.get("theme", "light")),
-                    query=query,
                     chosen_date=chosen_date,
-                    chosen_index=chosen_index,
-                    index_df=df,
                 )
                 st.download_button(
                     "Xuất bảng cổ phiếu CSV",
