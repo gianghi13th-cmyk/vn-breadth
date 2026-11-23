@@ -18,8 +18,13 @@ TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 FEEDS = (
     ("VnExpress Kinh doanh", "https://vnexpress.net/rss/kinh-doanh.rss"),
     ("Vietstock Cổ phiếu", "https://vietstock.vn/830/chung-khoan/co-phieu.rss"),
+    ("CafeF Chứng khoán", "https://cafef.vn/thi-truong-chung-khoan.rss"),
+    ("VnEconomy Chứng khoán", "https://vneconomy.vn/chung-khoan.rss"),
+    ("BNEWS Chứng khoán (TTXVN)", "https://bnews.vn/rss/chung-khoan-33.rss"),
 )
-ALLOWED_ARTICLE_HOSTS = ("vnexpress.net", "vietstock.vn")
+ALLOWED_ARTICLE_HOSTS = (
+    "vnexpress.net", "vietstock.vn", "cafef.vn", "vneconomy.vn", "bnews.vn",
+)
 
 
 def _safe_article_url(value):
@@ -67,14 +72,17 @@ def parse_feed(xml_bytes, source, *, limit=40):
 
 
 def fetch_headlines(timeout=7, max_items_per_feed=40):
-    """Fetch only the two configured public HTTPS RSS URLs, independently.
+    """Fetch only the configured approved HTTPS RSS URLs, independently.
 
     Network errors are surfaced as source notices without breaking the website.
     """
     items, errors = [], []
     for source, url in FEEDS:
         try:
-            req = Request(url, headers={"User-Agent": "VN-Breadth-AcademicRSS/1.0"})
+            req = Request(url, headers={
+                "User-Agent": "VN-Breadth-AcademicRSS/1.0",
+                "Accept": "application/rss+xml, application/xml, text/xml, */*",
+            })
             with urlopen(req, timeout=timeout) as response:
                 payload = response.read(512_001)
             items.extend(parse_feed(payload, source, limit=max_items_per_feed))
