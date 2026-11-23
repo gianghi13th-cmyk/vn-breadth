@@ -1,0 +1,138 @@
+"""Website/PDF parity regression, using source-grounded facts only.
+
+No exchange calls, fake market feed, background job or binary fixtures.
+Capture ReportLab paragraph inputs to inspect the ACTUAL text handed to PDF.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+from src.analytics.ws_editorial_insights import market_story
+from src.analytics.ws_stock_insights import stock_story
+from src.reports import premium_report
+from src.reports.pdf_sections import SECTION_TITLES, build_section_pdf
+
+
+def index(code="VNINDEX", minute="09:05", change=.49, up=164, down=136,
+          date="2026-11-23",value=1250.5):
+    ts=f"{date}T{minute}+07:00"
+    return dict(
+        index_code=code,trading_date=date,minute_bucket=ts,
+        source_ts=ts,received_at=ts,index_value=value,
+        index_percent_change=change,advances=up,declines=down,no_change=68,
+    )
+
+
+def stock(minute,price,change,code="FPT"):
+    ts=f"2026-11-23T{minute}+07:00"
+    return dict(symbol=code, observed_date="2026-11-23",
+                minute_bucket=ts,received_at=ts,
+                close_price=price,ref_price=100000,
+                percent_price_change=change,
+                total_trading_volume=100000,
+                total_trading_value=10_500_000_000,
+                foreign_net_value=-200_000_000)
+
+
+class PDFWebParity(TestCase):
+    def setUp(self):
+        self.index_rows=[
+            index(minute="09:00",change=.1,up=10,down=20),
+            index(minute="09:01",change=.2,up=10,down=20),
+            index(minute="09:05",change=.49,up=164,down=136),
+        ]
+        self.stock_rows=[stock("09:00",100000,0),
+                         stock("09:05",102000,2.0)]
+        self.kwargs={
+            "index_code":"VNINDEX","trading_date":"2026-11-23",
+            "index_rows":self.index_rows,
+            "history_rows":[],
+            "stock_rows":[self.stock_rows[-1]],
+            "compare_rows":self.index_rows,
+            "event_rows":self.index_rows,
+            "membership":{"group":"Toàn bộ VNINDEX","expected":400},
+        }
+
+    def _report_and_text(self,section,**overrides):
+        seen=[]
+        original=premium_report._p
+        def record(text,style,kind="body"):
+            seen.append(str(text))
+            return original(text,style,kind)
+        with patch.object(premium_report,"_p",side_effect=record):
+            blob=build_section_pdf(section=section,**{**self.kwargs,**overrides})
+        self.assertTrue(blob.startswith(b"%PDF-"))
+        self.assertGreater(len(blob),2000)
+        return blob,"\n".join(seen)
+
+    def test_quick_pdf_is_narrative_parity_with_web_analysis(self):
+        blob,text=self._report_and_text("brief")
+        market=market_story(self.index_rows,"VNINDEX")
+        for evidence in ("snapshot","meaning","session","episodes","watch"):
+            self.assertIn(market[evidence],text)
+        self.assertIn("Không tự lấp phút thiếu",text)
+        self.assertIn("bản tin NEO đã lưu",text.lower() if False else text)
+        self.assertIn("không phải",text.lower())
+        self.assertIn("VN-Breadth",text)
+
+    def test_ticker_pdf_uses_exact_web_stock_analysis_and_correct_index(self):
+        _,text=self._report_and_text(
+            "ticker",selected_symbol="FPT",stock_detail_rows=self.stock_rows,
+        )
+        stock_context=stock_story("FPT",self.stock_rows,
+                                  self.index_rows,"VNINDEX")
+        self.assertTrue(stock_context["available"])
+        for k in ("snapshot","comparison","liquidity","foreign_text",
+                  "evolution","caveat"):
+            self.assertIn(stock_context[k],text)
+        self.assertIn("không phải",text.lower())
+        self.assertNotIn("MA20 Participation",text)
+
+    def test_ticker_with_no_source_data_does_not_fabricate_price(self):
+        _,text=self._report_and_text(
+            "ticker",selected_symbol="FPT",stock_detail_rows=[]
+        )
+        self.assertIn("Chưa ghi nhận được bản tin hợp lệ",text)
+        self.assertNotIn("102.000 đồng/CP",text)
+        with self.assertRaises(ValueError):
+            self._report_and_text(
+                "ticker",selected_symbol="FPT/../SECRET",
+                stock_detail_rows=self.stock_rows,
+            )
+
+    def test_wrong_date_and_wrong_index_rows_are_excluded(self):
+        other=index("VN30","09:06",change=-3,up=3,down=27,value=99999)
+        future=index("VNINDEX","09:06",date="2026-11-24",
+                     change=-8,up=3,down=27,value=88888)
+        _,txt=self._report_and_text(
+            "brief",index_rows=[other,*self.index_rows,future]
+        )
+        self.assertIn("1.250,50 điểm",txt)
+        self.assertNotIn("99.999,00 điểm",txt)
+        self.assertNotIn("88.888,00 điểm",txt)
+
+    def test_stock_heatmap_and_sample_limited_rankings(self):
+        _,text=self._report_and_text("distribution")
+        self.assertIn("BẢN ĐỒ BIẾN ĐỘNG",premium_report._pdf_stock_heatmap.__code__.co_consts)
+        self.assertIn("tập đã lưu",text)
+        self.assertIn("lũy kế",text)
+        self.assertIn("không phải",text.lower())
+
+    def test_all_report_sections_match_current_ui_not_retired_ma(self):
+        root=Path(__file__).resolve().parents[1]
+        src=(root/"src/app/ws_dashboard.py").read_text(encoding="utf-8")
+        self.assertIn('report_section = report_options[report_label]',src)
+        self.assertIn('selected_symbol=selected_pdf_symbol',src)
+        self.assertIn('stock_detail_rows=detail_stock_rows',src)
+        self.assertIn('WHERE observed_date=? AND symbol=?',src)
+        self.assertIn('"brief":', (root/"src/reports/premium_report.py").read_text())
+        self.assertEqual(set(SECTION_TITLES),set(premium_report.SUBTITLES))
+        self.assertNotIn("participation",SECTION_TITLES)
+
+    def test_vietnamese_separators_match_web(self):
+        self.assertEqual(premium_report._fmt(12345.678,2),"12.345,68")
+        self.assertEqual(premium_report._signed(-2.5,2,"%"),"-2,50%")
+        self.assertEqual(premium_report._signed(3.5,1,"%"),"+3,5%")
+        self.assertEqual(premium_report._fmt(None),"N/A")
