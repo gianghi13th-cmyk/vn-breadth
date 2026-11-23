@@ -5,6 +5,8 @@ from datetime import datetime
 from unittest import TestCase
 from zoneinfo import ZoneInfo
 
+import pandas as pd
+
 from src.analytics.ws_realtime_status import (
     source_age_label, observation_phase, source_freshness,
 )
@@ -34,6 +36,30 @@ class RealtimeStatusTests(TestCase):
         self.assertTrue(WS_URL.startswith("wss://"))
         self.assertIn("neoapi.vpbanks.com.vn", WS_URL)
         self.assertEqual(FLUSH_SECONDS,10)
+
+    def test_streamlit_dataframe_last_row_series_is_supported(self):
+        """Regression: the Overview passes df.iloc[-1], which is a Series."""
+        record=row("2026-11-23T15:05:00")
+        last=pd.DataFrame([record]).iloc[-1]
+        result=source_freshness(last,time_vn("2026-11-23T22:25:00"))
+        self.assertEqual(result["state"],"paused")
+        self.assertEqual(result["source_label"],"23/11/2026 15:05:00")
+        self.assertEqual(result["lag_seconds"],7*3600+20*60)
+
+    def test_series_missing_source_falls_back_to_minute_bucket(self):
+        record=row("2026-11-23T10:05:00")
+        record["source_ts"]=None
+        result=source_freshness(
+            pd.DataFrame([record]).iloc[-1],
+            time_vn("2026-11-23T10:05:30"),
+        )
+        self.assertEqual(result["state"],"fresh")
+        self.assertEqual(result["source_label"],"23/11/2026 10:05:00")
+
+    def test_missing_or_empty_rows_are_safe(self):
+        now=time_vn("2026-11-23T10:05:30")
+        self.assertEqual(source_freshness(None,now)["state"],"missing")
+        self.assertEqual(source_freshness(pd.Series(dtype=object),now)["state"],"missing")
 
     def test_active_session_recent_sqlite_row_is_fresh_but_not_socket_health(self):
         now=time_vn("2026-11-23T10:05:30")
