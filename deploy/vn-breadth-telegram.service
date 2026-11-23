@@ -1,0 +1,13 @@
+[Unit]
+Description=VN-Breadth opt-in Telegram notifier
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/neo-api-project
+EnvironmentFile=-/etc/vn-breadth/telegram.env
+ExecStart=/root/neo-api-project/.venv/bin/python -m src.alerts.telegram_notifier
+TimeoutStartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
