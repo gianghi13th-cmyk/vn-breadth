@@ -305,3 +305,66 @@ message to the configured admin chat.
 Deployment after merge: git pull, run all offline tests, restart
 vn-breadth-telegram-assistant.service, then send /start anew to
 replace/refresh the keyboard. No change to the original notifier timer.
+
+## 9. Public Telegram bot read-only access (2026-11-23)
+
+The user requested an anyone-can-Start bot for sharing with the lecturer.
+Interactive command handling is now available in public mode by default
+after deploying/restarting the new bot code. Only one-to-one private chats
+are accepted: the incoming Telegram chat.id MUST exactly match from.id
+and be a valid positive integer. Every response uses that individual
+recipient. The bot never copies guest messages or results to the admin chat.
+All existing VN-Breadth analytics still use the same read-only SQLite data.
+
+**Resource / privacy protections:**
+- Limit: 10 incoming commands/user per rolling 60 seconds, 90 total per
+  rolling 60 seconds, and at most 512 active chat IDs in process memory.
+- Rejections are quietly acknowledged, preventing notification floods.
+- The in-memory quota history is bounded and expires automatically; no
+  new chat/account database or durable user-registration table is added.
+- Groups/channels, bot senders, mismatched from.id and edited messages
+  receive no bot response. Unknown commands return only /help guidance.
+- Telegram 400/403 send errors (blocked or unreachable users) cannot block
+  further delivery for other users; transient failures keep the cursor for
+  retry. No log includes user identifiers or tokens.
+- Existing systemd notifier TIMER remains ADMIN-ONLY, still using
+  VNBREADTH_TELEGRAM_CHAT_ID in /etc/vn-breadth/telegram.env.
+- Public users do not subscribe to push; there is no broadcast or trading.
+
+### Deployment and immediate rollback
+
+Once changes are merged, on VPS use your configured GitHub SSH identity
+(replace the example identity filename if your key is named differently):
+
+    cd /root/neo-api-project
+    GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519_vn_breadth -o IdentitiesOnly=yes" git pull --ff-only origin main
+    .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
+    sudo systemctl restart vn-breadth-telegram-assistant.service
+    sudo systemctl status vn-breadth-telegram-assistant.service --no-pager
+
+PUBLIC is the default for the INTERACTIVE service in this revision.
+To switch back to single-account private immediately, add:
+
+    VNBREADTH_TELEGRAM_ACCESS_MODE=private
+
+as a new line in /etc/vn-breadth/telegram.env (admin only; never paste
+the file's token or chat ID into chat or GitHub) and restart the assistant.
+Use VNBREADTH_TELEGRAM_ACCESS_MODE=public to explicitly opt back in.
+
+After restart, every individual can open the bot's public t.me username,
+press Start or send /start, and use the read-only commands. Test with a
+SECOND Telegram account (not an admin session) to confirm guest routing.
+Bot Start keyboard has explicit paired VNINDEX / VN30 commands.
+Website /?page=telegram has public open-bot links via getMe username.
+
+### External-market-data rights
+
+NEO API's published pages confirm market streaming API capabilities and
+access for eligible accounts. We did NOT find an explicit authorization
+for redistribution of raw or derived NEO observations to the general
+public in the retrieved official pages. Confirm applicable VPBankS
+license/data redistribution terms before broad promotion or public
+distribution of any NEO-dependent financial data. For private course
+demonstrations, disclose source, as-of time, lag and academic purpose.
+Bot availability, source accuracy and license compliance must be
+validated on VPS; CI is only offline regression coverage.

@@ -25,6 +25,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from src.analytics.ws_breadth_analysis import ad_difference, finite
@@ -32,6 +33,7 @@ from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVER
 from src.analytics.ws_product_features import market_health, market_minutes
 from src.news.rss_context import fetch_headlines
 from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
+from src.alerts.telegram_access import public_private_message, RequestLimiter
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DB = ROOT / "data" / "vn_breadth.db"
@@ -95,7 +97,7 @@ Thử <code>/news ngân hàng</code> để lọc theo từ khóa.
 🏠 <b>/start</b> — Mở lại phần giới thiệu này.
 
 🔔 <b>CẢNH BÁO TỰ ĐỘNG</b>
-Khi hệ thống cảnh báo riêng được kích hoạt, bot có thể chủ động gửi cảnh báo lệch pha đủ điều kiện và tổng kết phiên. Không có tín hiệu đủ điều kiện thì sẽ không có thông báo.
+Chức năng gửi cảnh báo chủ động hiện chỉ dành cho tài khoản quản trị VN-Breadth. Mọi người có thể dùng lệnh /alerts để xem nhật ký tín hiệu đã lưu; bot không tự động gửi thông báo cho người dùng mới.
 
 ⚠️ <b>LƯU Ý QUAN TRỌNG</b>
 Đây là dự án FinTech phục vụ học tập và phân tích mô tả, không dự báo giá, không đặt lệnh và không phải khuyến nghị mua/bán. Kết quả phụ thuộc độ đầy đủ và độ trễ của dữ liệu nguồn.
@@ -161,7 +163,14 @@ def send_assistant_message(token, chat_id, message, *, api=telegram_api):
     if message.startswith(WELCOME):
         payload["parse_mode"] = "HTML"
         payload["reply_markup"] = welcome_keyboard()
-    return bool(api(token, "sendMessage", payload, timeout=12))
+    try:
+        return bool(api(token, "sendMessage", payload, timeout=12))
+    except HTTPError as exc:
+        # The chat blocked the bot or its message can never be delivered.
+        # A permanent 400/403 must not block every other user's update.
+        if exc.code in (400, 403):
+            return None
+        raise
 
 
 def read_index_rows(index_code, now=None, *, db_path=DATA_DB):
@@ -414,8 +423,9 @@ def website_message():
         return (
             "VN-Breadth | Website\n"
             "Chưa cấu hình địa chỉ HTTPS công khai để mở từ Telegram.\n"
-            "Nếu đang học trên VPS, hãy dùng VS Code Port Forward 8502 "
-            "và truy cập http://localhost:8502 trên máy của bạn."
+            "Bạn vẫn có thể tra cứu dữ liệu đã lưu ngay tại bot. "
+            "Nếu bạn là người quản trị VPS, website có thể được truy cập "
+            "riêng thông qua VS Code Port Forward cổng 8502."
         )
     return ("🌐 VN-Breadth | Mở website:\n" + url + "\n"
             "Trang tổng quan có dữ liệu nguồn, biểu đồ và báo cáo PDF chi tiết.")
@@ -544,8 +554,13 @@ class OffsetStore:
 
 
 def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
-                   cache, now=None, first_started_at=None):
-    """Acknowledge each processed update; send only to the allowed private user."""
+                   cache, now=None, first_started_at=None, public_mode=False,
+                   limiter=None):
+    """Acknowledge only processed updates; public replies go to their own chat.
+
+    Public sender validation is separate from legacy authorized_message so
+    existing private-mode behavior and tests remain compatible.
+    """
     now = (now or datetime.now(TZ)).astimezone(TZ)
     count = 0
     valid_updates = (u for u in updates
@@ -560,8 +575,20 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
         is_old = (first_started_at is not None
                   and isinstance(msg.get("date"), int)
                   and msg["date"] < first_started_at - 120)
-        command = None if is_old else authorized_message(update, allowed_chat_id)
-        if command is not None:
+        route = None
+        if not is_old:
+            if public_mode:
+                route = public_private_message(update)
+            else:
+                command = authorized_message(update, allowed_chat_id)
+                if command is not None:
+                    route = (allowed_chat_id, command)
+        if route is not None:
+            recipient, command = route
+            if public_mode and limiter is not None and not limiter.allow(recipient):
+                # Do not send a flood of rate-limit replies to an abusive chat.
+                cursor.save(update_id)
+                continue
             try:
                 response = command_response(command, reader, cache, now)
             except Exception as exc:
@@ -569,10 +596,14 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                             type(exc).__name__)
                 response = ("VN-Breadth chưa truy vấn được dữ liệu lúc này. "
                             "Bạn thử lại sau nhé; không có số liệu nào được ước đoán.")
-            if not send(response):
-                # Keep cursor unchanged so a failed send can be retried.
+            delivered = (send(response, recipient=recipient)
+                         if public_mode else send(response))
+            if delivered is False:
+                # Temporary Telegram failure: retry same update on next poll.
                 break
-            count += 1
+            if delivered is True:
+                count += 1
+            # Permanent 400/403 response => acknowledge and continue to others.
         cursor.save(update_id)
     return count
 
@@ -583,8 +614,13 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
     chat_id = os.environ.get("VNBREADTH_TELEGRAM_CHAT_ID", "")
     if not TOKEN_RE.fullmatch(token) or not CHAT_RE.fullmatch(chat_id):
         raise ValueError("Cần cấu hình token/chat ID hợp lệ trong VPS.")
+    mode = os.environ.get("VNBREADTH_TELEGRAM_ACCESS_MODE", "public").strip().lower()
+    if mode not in ("public", "private"):
+        raise ValueError("VNBREADTH_TELEGRAM_ACCESS_MODE phải là public hoặc private.")
+    is_public = mode == "public"
     stop = stop or threading.Event()
     cache = NewsCache()
+    limiter = RequestLimiter() if is_public else None
     started_at = int(time.time())
     store = OffsetStore(state_db)
     initial = store.get() < 0
@@ -592,7 +628,13 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
     def reader(code, now):
         return read_index_rows(code, now, db_path=source_db)
 
-    def send(message):
+    def send(message, *, recipient=None):
+        # In public mode the requester MUST provide an explicit chat target.
+        # No fallback to the admin's configured ID is allowed.
+        if is_public:
+            if recipient is None:
+                raise ValueError("Missing recipient in public mode")
+            return send_assistant_message(token, recipient, message)
         return send_assistant_message(token, chat_id, message)
 
     try:
@@ -626,7 +668,8 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
             except Exception as exc:
                 LOG.warning("Không cập nhật được giới thiệu bot (%s): %s",
                             method, type(exc).__name__)
-        LOG.info("Đã khởi động Telegram assistant; chỉ cho phép private chat.")
+        LOG.info("Telegram assistant đã khởi động: chế độ %s, chat riêng, "
+                 "không phát tán token hay chat ID.", mode)
         while not stop.is_set():
             try:
                 updates = telegram_api(
@@ -645,6 +688,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                     updates, cursor=store, allowed_chat_id=chat_id,
                     send=send, reader=reader, cache=cache,
                     first_started_at=started_at if initial else None,
+                    public_mode=is_public, limiter=limiter,
                 )
                 # Never log message text, chat ID or credentials.
                 if processed:
