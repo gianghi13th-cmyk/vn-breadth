@@ -181,7 +181,7 @@ class DeepAnalysisTests(unittest.TestCase):
         ]
         paired=compare_at_shared_minutes(rows,time(9,0),time(9,5))
         self.assertEqual(len(paired),1)
-        self.assertEqual(paired[0]["breadth_gap_pp"],(20/30*100)-50)
+        self.assertAlmostEqual(paired[0]["breadth_gap_pp"],(20/30*100)-50)
         self.assertEqual(paired[0]["vnindex_index_percent_change"],1.0)
         self.assertEqual(paired[0]["vn30_index_percent_change"],.5)
 
