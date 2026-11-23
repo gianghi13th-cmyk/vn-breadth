@@ -167,19 +167,24 @@ class TelegramWebIntegrationTests(TestCase):
     def test_keyboard_and_registered_commands_cover_all_supported_routes(self):
         buttons={b for row in welcome_keyboard()["keyboard"] for b in row}
         commands={c for c,_ in COMMANDS}
-        for route in ("/market", "/breadth VNINDEX", "/breadth VN30",
-                      "/alerts VNINDEX", "/alerts VN30",
-                      "/chart VNINDEX", "/chart VN30", "/news", "/compare",
-                      "/quality", "/status", "/website", "/help", "/start"):
+        for route in ("/watch VNINDEX","/watch VN30",
+                      "/why VNINDEX","/why VN30","/brief VNINDEX",
+                      "/brief VN30","/open VNINDEX","/open VN30",
+                      "/watchlist","/mute ALL","/help","/start"):
             self.assertIn(route,buttons)
             self.assertIn(route.split()[0].lstrip("/"),commands)
             self.assertIsInstance(command_response(route,reader,Cache(),NOW),str)
         self.assertEqual(welcome_keyboard()["keyboard"][0],
-                         ["/breadth VNINDEX","/breadth VN30"])
+                         ["/watch VNINDEX","/watch VN30"])
         self.assertEqual(welcome_keyboard()["keyboard"][1],
-                         ["/alerts VNINDEX","/alerts VN30"])
+                         ["/why VNINDEX","/why VN30"])
         self.assertEqual(welcome_keyboard()["keyboard"][2],
-                         ["/chart VNINDEX","/chart VN30"])
+                         ["/brief VNINDEX","/brief VN30"])
+        # Detailed analytics/PNG commands remain accessible by typing,
+        # but are not duplicated as first-class website-like shortcuts.
+        for hidden in ("market","breadth","alerts","chart","compare","news",
+                       "quality","status","website","stock"):
+            self.assertIn(hidden,commands)
         self.assertIn("/compare",HELP)
 
     def test_public_website_link_requires_real_https_site(self):
@@ -227,6 +232,8 @@ class TelegramWebIntegrationTests(TestCase):
         self.assertIn("render_telegram_page()",app)
         self.assertIn("render_telegram_teaser(mode)",app)
         self.assertIn('("telegram", "Telegram")',theme)
-        self.assertIn('st.link_button("🚀 Mở VN-Breadth Assistant',page)
+        self.assertIn("VN-Breadth Market Companion",page)
+        self.assertIn("Bật theo dõi VNINDEX",page)
+        self.assertIn("bot_deep_link(username",page)
         self.assertNotIn("VNBREADTH_TELEGRAM_TOKEN",page)
         self.assertNotIn("VNBREADTH_TELEGRAM_CHAT_ID",page)
