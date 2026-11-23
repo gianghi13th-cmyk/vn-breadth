@@ -72,6 +72,7 @@ def eligible_notifications(rows, index_code, now):
     """Only newly observed *current-day* events, plus one afternoon recap."""
     if now.tzinfo is None:
         raise ValueError("Use timezone-aware Vietnam local datetime")
+    now = now.astimezone(TZ)
     day = now.date().isoformat()
     points = market_minutes(r for r in rows if r.get("trading_date") == day
                             and r.get("index_code") == index_code)
@@ -103,7 +104,7 @@ def run_once(*, now=None, source_db=DATA_DB, ledger_db=LEDGER_DB):
     chat_id = os.environ.get("VNBREADTH_TELEGRAM_CHAT_ID", "")
     if not token or not chat_id:
         return "Telegram chưa cấu hình; không gửi."
-    now = now or datetime.now(TZ)
+    now = (now or datetime.now(TZ)).astimezone(TZ)
     if now.weekday() >= 5 or not Path(source_db).is_file():
         return "Ngoài ngày giao dịch hoặc chưa có dữ liệu."
     with closing(sqlite3.connect(f"file:{Path(source_db)}?mode=ro", uri=True)) as con:
