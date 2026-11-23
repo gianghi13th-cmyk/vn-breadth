@@ -25,12 +25,10 @@ def home_takeaway(rows, index_code):
     """One true last-snapshot status plus daily observation caveats."""
     if index_code not in INDICES:
         raise ValueError("Unsupported index")
-    points=market_minutes(rows)
-    if not points:
-        return None
-    # Filter cross-index and cross-session rows so a mixed query can never
-    # create a falsely paired trend or a misleading homepage insight.
-    filtered=[row for row in points if row.get("index_code")==index_code]
+    # Filter before collapsing rows by minute. VNINDEX and VN30 can
+    # legitimately share a timestamp and must never overwrite one another.
+    own=[row for row in rows if row.get("index_code")==index_code]
+    filtered=market_minutes(own)
     if not filtered:
         return None
     last_day=str(filtered[-1].get("trading_date") or "")[:10]
