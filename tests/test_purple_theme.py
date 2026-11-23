@@ -32,13 +32,33 @@ class PurpleThemeTests(unittest.TestCase):
     def test_routes_are_real_pages_not_scroll_anchors(self):
         keys = [key for key, _ in self.pages]
         self.assertEqual(len(keys), len(set(keys)), "Duplicate page keys")
-        self.assertEqual(set(keys), {
-            "home", "overview", "market", "indicators", "history",
-            "stocks", "comparison", "events", "reports", "quality", "support",
+        self.assertEqual(keys, [
+            "home", "overview", "history", "stocks", "events", "reports",
+        ])
+        from src.app.purple_theme import NAV_CHILDREN, VALID_PAGES, PAGE_GROUP
+        self.assertEqual(NAV_CHILDREN["overview"], (
+            ("overview", "Tổng quan"), ("market", "Diễn biến"),
+            ("indicators", "Chỉ báo"),
+        ))
+        self.assertEqual(NAV_CHILDREN["history"], (
+            ("history", "Lịch sử nhiều phiên"),
+            ("comparison", "So sánh VNINDEX–VN30"),
+        ))
+        self.assertEqual(NAV_CHILDREN["events"], (
+            ("events", "Nhật ký tín hiệu"),
+            ("quality", "Chất lượng dữ liệu"),
+        ))
+        self.assertEqual(VALID_PAGES, {
+            "home", "overview", "market", "indicators", "history", "stocks",
+            "comparison", "events", "reports", "quality", "support",
         })
+        self.assertEqual(PAGE_GROUP["market"], "overview")
+        self.assertEqual(PAGE_GROUP["comparison"], "history")
+        self.assertEqual(PAGE_GROUP["quality"], "events")
         self.assertIn('href="{href}"', self.theme)
         self.assertIn('href="{page_url(key, mode)}"', self.theme)
         self.assertIn('st.query_params.get("page", "home")', self.dashboard)
+        self.assertIn("requested in VALID_PAGES", self.dashboard)
         self.assertNotIn('href="#vn-', self.theme)
         self.assertNotIn('section_anchor(', self.dashboard)
 
@@ -112,7 +132,8 @@ class PurpleThemeTests(unittest.TestCase):
             icon_svg, vector_icon_css, hero_chart_css,
             render_header, render_feature_cards,
         )
-        self.assertEqual(set(PAGE_ICONS), {key for key, _ in PAGES})
+        from src.app.purple_theme import VALID_PAGES
+        self.assertTrue(VALID_PAGES <= set(PAGE_ICONS))
         icon_css = vector_icon_css()
         self.assertIn("data:image/svg+xml,", icon_css)
         self.assertIn("-webkit-mask-image", icon_css)
@@ -154,6 +175,45 @@ class PurpleThemeTests(unittest.TestCase):
             self.assertIn('class="vb-illustration"', markup)
             self.assertIn('class="vb-chart-legend"', markup)
             self.assertNotIn("<svg", markup)
+
+    def test_six_primary_nav_items_and_contextual_submenus(self):
+        from src.app.purple_theme import render_header, PAGES
+        cases = (
+            ("market", "overview", ("overview", "market", "indicators")),
+            ("indicators", "overview", ("overview", "market", "indicators")),
+            ("comparison", "history", ("history", "comparison")),
+            ("quality", "events", ("events", "quality")),
+        )
+        for page, parent, children in cases:
+            with self.subTest(page=page):
+                with patch("src.app.purple_theme.st.html") as html:
+                    render_header(page=page, mode="dark")
+                    output = html.call_args.args[0]
+                    main, _, sub = output.partition('<nav class="vb-subnav"')
+                    self.assertEqual(main.count('class="vb-active"'), 1)
+                    self.assertEqual(main.count('class="vb-icon '), len(PAGES) + 1)
+                    self.assertIn(f'href="?page={parent}&amp;theme=dark"', main)
+                    self.assertIn('class="vb-subnav-active" aria-current="page"', sub)
+                    for child in children:
+                        self.assertIn(f'href="?page={child}&amp;theme=dark"', sub)
+                    self.assertIn(f'href="?page={page}&amp;theme=light"', main)
+                    self.assertNotIn('href="?page=support&amp;theme=dark"', main)
+        for page in ("home", "stocks", "reports", "support"):
+            with self.subTest(standalone=page):
+                with patch("src.app.purple_theme.st.html") as html:
+                    render_header(page=page)
+                    self.assertNotIn('<nav class="vb-subnav"', html.call_args.args[0])
+
+    def test_support_route_only_linked_in_footer(self):
+        from src.app.purple_theme import render_header, render_footer
+        with patch("src.app.purple_theme.st.html") as html:
+            render_header(page="home", mode="light")
+            self.assertNotIn('href="?page=support&amp;theme=light"', html.call_args.args[0])
+        with patch("src.app.purple_theme.st.html") as html:
+            render_footer(mode="dark")
+            output = html.call_args.args[0]
+            self.assertIn('href="?page=support&amp;theme=dark"', output)
+            self.assertIn("Hỗ trợ", output)
 
     def test_theme_switch_preserves_route_and_mode(self):
         from src.app.purple_theme import (
