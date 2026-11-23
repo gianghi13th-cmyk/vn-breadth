@@ -45,24 +45,23 @@ Daily summaries occur at most once per index in the 15:15–16:00 window.
 An isolated small SQLite ledger, data/telegram_alerts.db, stores dedup keys
 and self-prunes delivery keys after 30 days. No buy/sell recommendations.
 
-## 5. Real daily-price history for MA20/50/200 / sectors
-On page=participation, use an authorized CSV with columns:
-trading_date,symbol,close_price,sector
-The sector column is optional. Default path is data/history_prices.csv,
-overridden by VNBREADTH_HISTORY_CSV.
-The repository ships NO fabricated daily prices. The analytics require
-20, 50 or 200 distinct dates with valid, positive close prices per symbol
-at/before the selected date. Missing data gives N/A. Sector groupings
-depend on supplied classifications and are not automatically official.
-Without time-specific index membership, never describe those results as
-historical VNINDEX/VN30 membership.
+## 5. MA Participation retired from the public website
+The project currently lacks sufficient real daily closing prices spanning
+20, 50 or 200 distinct sessions per stock. NEO stockInfo five-minute buckets
+cannot be treated as true daily closing prices.
+
+MA Participation was removed from the website's menu and route. The pure
+analytics helper remains for backwards compatibility and offline tests,
+not as a product feature. Old links with page=participation lead to the
+existing historical index analysis and explain the deprecation.
+VN-Breadth's active features use only observed NEO source records.
 
 ## QA and deployment
 From /root/neo-api-project after git pull:
   .venv/bin/python -m compileall -q src tests
   .venv/bin/python -m unittest discover -s tests -p "test_*.py" -q
 Then restart Streamlit in the existing method (port 8502).
-Test pages overview, market, investigation, news, participation and quality.
+Test pages home, overview, market, stocks, events, investigation, news and quality.
 Compare eligible-minute and Breadth counts with the exported PDF.
 Inspect plot breaks and PDF visually; check RSS network and timezone on VPS.
 Telegram is inert unless credentials and timer are both configured.
@@ -490,3 +489,40 @@ must still be checked on the real VPS; tests are offline only.
 
 References: https://neoinvest.vpbanks.com.vn/neo-openapi/docs/streaming/market-stream
 and https://core.telegram.org/bots/api.
+
+## 12. Homepage clarity + existing stock heatmap upgrade
+
+The landing page opens with the problem "VNINDEX xanh, nhưng nhiều cổ
+phiếu vẫn đỏ?". A brief, readable explanation defines the practical
+purpose: compare index direction with stock participation, examine
+observations, trace divergence events, and understand uncertainty.
+Navigation describes actual user tasks, not unexplained technical jargon.
+
+Homepage source panel reads the most recently saved trading date from
+read-only SQLite and makes independent VNINDEX/VN30 summaries. Filter
+index **before** collapsing duplicate source-minute records. Each card
+includes index level at the last observation, change vs reference,
+advances/declines, source timestamp, descriptive state, and divergence
+occurrences in the observed sample. Never call it a live quote, a verified
+closing price, a full intraday record or a buy/sell signal.
+
+The EXISTING stock heatmap, not a second chart component, now displays
+ticker plus signed reference-return percentage in each cell (max 72),
+and lets a user open an existing stock lookup for a validated ticker.
+Three extra real-sample highlights show the strongest up/down ticker
+and highest cumulative trading value ONLY within the observed, filtered
+stock list, never market-wide leaders or capital-flow inference.
+Equal-sized cells do not represent market-cap weights.
+
+MA Participation is no longer a user-facing route; pure MA research
+calculations are dormant to avoid deleting old offline test coverage.
+
+### Practical acceptance after deployment
+
+1. Restart Streamlit after pulling main; inspect homepage on light/dark.
+2. Check both index source times/price deltas against actual SQLite rows.
+3. Check Stocks heatmap labels, sample-only leader cards and open-ticker.
+4. Open an old page=participation bookmark and verify useful redirect.
+5. Confirm overview/market/events/quality/PDF still work and Telegram
+   continues running separately (the bot code was not changed).
+
