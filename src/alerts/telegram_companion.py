@@ -192,13 +192,14 @@ def explain_last_signal(reader,now,code):
     breadth=finite(event.get("breadth_start"))
     evidence=(
         f"Chênh lệch mã tăng trừ mã giảm (A−D) ở đầu đợt: "
-        f"{ad:+.0f} mã; tỷ lệ mã tăng: {breadth:.1f}%."
+        f"{ad:+.0f} mã; tỷ lệ mã tăng: {breadth:.1f}%.".replace(".",",")
         if ad is not None and breadth is not None else
         "Đợt này chưa đủ trường dữ liệu để nêu A−D hoặc tỷ lệ mã tăng."
     )
+    last_time=datetime.fromisoformat(str(rows[-1].get("minute_bucket")))
     freshness=(
         "Đây là một đợt trước đó trong phiên, không phải tín hiệu đang diễn ra."
-        if ending.isoformat()!=str(rows[-1].get("minute_bucket")) else
+        if ending!=last_time else
         "Đợt gần nhất kết thúc tại mốc nguồn cuối trong mẫu; "
         "chưa có nghĩa tín hiệu vẫn còn tại thời điểm bạn đọc."
     )
