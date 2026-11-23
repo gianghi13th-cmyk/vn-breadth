@@ -5,7 +5,7 @@ import re
 import unittest
 
 from src.reports.premium_report import (
-    _diagnostics, _valid_history, build_premium_pdf_report,
+    _analysis_observations, _diagnostics, _valid_history, build_premium_pdf_report,
 )
 from src.reports.pdf_sections import SECTION_TITLES, build_section_pdf
 
@@ -56,6 +56,26 @@ class PremiumReportTests(unittest.TestCase):
             "stock_rows":self.stocks,
             "membership":{"expected":400, "as_of":"2026-11-19", "source":"NEO"},
         }
+
+    def test_lunch_observations_excluded_from_intraday_analysis(self):
+        # Market-stream records saved at lunch are not active-session minutes.
+        outside = dict(self.rows[0],
+                       minute_bucket="2026-11-19T12:15+07:00",
+                       source_ts="2026-11-19T12:15:00+07:00")
+        valid = _analysis_observations([self.rows[0], outside, self.rows[1]])
+        self.assertEqual(len(valid), 2)
+        self.assertTrue(all("12:15" not in r["minute_bucket"] for r in valid))
+        with self.assertRaisesRegex(ValueError, "khung phiên"):
+            build_premium_pdf_report(
+                section="full",
+                **{**self.kwargs, "index_rows": [outside]}
+            )
+
+    def test_market_minute_deduplicated_in_report(self):
+        duplicate = dict(self.rows[0], index_value=1701)
+        valid = _analysis_observations([self.rows[0], duplicate, self.rows[1]])
+        self.assertEqual(len(valid), 2)
+        self.assertEqual(valid[0]["index_value"], 1701)
 
     def test_full_report_is_multi_page(self):
         payload = build_section_pdf(section="full", **self.kwargs)

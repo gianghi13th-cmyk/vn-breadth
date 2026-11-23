@@ -313,9 +313,14 @@ def quality_by_index(rows, trading_date):
             grouped.setdefault(code, []).append(dict(row))
     result = []
     for code in ("VNINDEX", "VN30"):
-        points = _sorted_points(grouped.get(code, []))
+        stored = grouped.get(code, [])
+        points = _sorted_points(stored)
+        # Raw rows can include noon repeats and duplicated source minutes.
+        # The proxy counts only unique in-session minutes.
+        excluded = len(stored) - len(points)
         if not points:
             result.append({"index_code": code, "snapshots": 0, "covered": False,
+                           "stored_rows": len(stored), "excluded_rows": excluded,
                            "first": None, "last": None, "gap_count": 0,
                            "max_gap_minutes": None, "last_received": None})
             continue
@@ -336,6 +341,7 @@ def quality_by_index(rows, trading_date):
         )
         result.append({
             "index_code": code, "snapshots": len(points),
+            "stored_rows": len(stored), "excluded_rows": excluded,
             "first": first, "last": last, "covered": valid,
             "gap_count": len(gaps),
             "max_gap_minutes": max(gaps) if gaps else 0,
