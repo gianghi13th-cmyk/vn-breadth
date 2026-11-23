@@ -42,7 +42,7 @@ class ProductFeaturesTests(TestCase):
         self.assertEqual(points[0]["index_value"],101)
         xs,ys=line_points(rows,"index_value")
         self.assertEqual(len(xs),len(ys))
-        self.assertEqual(xs.count(None),2)  # 11:30 -> 13:00 and gap 13:00 -> 13:06
+        self.assertEqual(xs.count(None),3)  # missing morning period, lunch, afternoon gap
         self.assertTrue(all(x is None or x.hour != 12 for x in xs))
 
     def test_health_has_denominator_and_missing_data(self):
