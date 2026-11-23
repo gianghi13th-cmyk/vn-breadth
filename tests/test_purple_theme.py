@@ -33,7 +33,7 @@ class PurpleThemeTests(unittest.TestCase):
         keys = [key for key, _ in self.pages]
         self.assertEqual(len(keys), len(set(keys)), "Duplicate page keys")
         self.assertEqual(keys, [
-            "home", "overview", "history", "stocks", "news", "events", "reports",
+            "home", "overview", "history", "stocks", "news", "telegram", "events", "reports",
         ])
         from src.app.purple_theme import NAV_CHILDREN, VALID_PAGES, PAGE_GROUP
         self.assertEqual(NAV_CHILDREN["overview"], (
@@ -53,7 +53,7 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertEqual(VALID_PAGES, {
             "home", "overview", "market", "indicators", "history", "stocks",
             "comparison", "events", "reports", "quality", "support",
-            "news", "investigation", "participation",
+            "news", "investigation", "participation", "telegram",
         })
         self.assertEqual(PAGE_GROUP["market"], "overview")
         self.assertEqual(PAGE_GROUP["comparison"], "history")
@@ -69,6 +69,7 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertIn('if page == "home":', self.dashboard)
         self.assertIn('if page == "quality":', self.dashboard)
         self.assertIn('if page == "support":', self.dashboard)
+        self.assertIn('if page == "telegram":', self.dashboard)
         self.assertIn('if page == "overview":', self.dashboard)
         self.assertIn('elif page == "market":', self.dashboard)
         self.assertIn('elif page in ("history", "indicators"):', self.dashboard)
