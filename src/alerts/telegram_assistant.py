@@ -29,7 +29,7 @@ from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from src.analytics.ws_breadth_analysis import ad_difference, finite
-from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
+from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT, market_state
 from src.analytics.ws_product_features import market_health, market_minutes
 from src.analytics.ws_editorial_insights import market_story
 from src.alerts.telegram_chart import render_market_png, send_market_photo
@@ -401,12 +401,37 @@ def compare_message(reader, now):
         )
     day = datetime.fromisoformat(stamp).astimezone(TZ)
     status = " (phiên trước)" if day.date() < now.date() else ""
+    state_a, state_b = market_state(a), market_state(b)
+    ratio_a = market_health([a])["last_breadth"]
+    ratio_b = market_health([b])["last_breadth"]
+    reading = (
+        f"Ở cùng mốc {day:%H:%M}, VNINDEX: {STATE_NAMES[state_a]}; "
+        f"VN30: {STATE_NAMES[state_b]}. "
+    )
+    if ratio_a is not None and ratio_b is not None:
+        if ratio_a > ratio_b:
+            reading += (
+                f"Tỷ lệ mã tăng của VNINDEX cao hơn VN30 "
+                f"{ratio_a-ratio_b:.1f} điểm phần trăm. "
+            )
+        elif ratio_a < ratio_b:
+            reading += (
+                f"Tỷ lệ mã tăng của VN30 cao hơn VNINDEX "
+                f"{ratio_b-ratio_a:.1f} điểm phần trăm. "
+            )
+        else:
+            reading += "Hai rổ có tỷ lệ mã tăng bằng nhau tại mốc này. "
+    reading += (
+        "Đây là so sánh mức lan tỏa giữa hai rổ cổ phiếu, "
+        "không phải so sánh lợi nhuận, khuyến nghị hay sức mạnh dòng tiền."
+    )
     return (
         "VN-Breadth | So sánh chỉ số cùng phút nguồn\n"
         + summary("VNINDEX", a) + "\n" + summary("VN30", b) + "\n"
         f"Mốc chung gần nhất: {day:%d/%m/%Y %H:%M}{status}\n"
         f"Phút quan sát được ghép cặp: {len(paired)} "
-        f"(VNINDEX {len(left)} / VN30 {len(right)} phút nguồn riêng).\n"
+        f"(VNINDEX {len(left)} / VN30 {len(right)} phút nguồn riêng).\n\n"
+        "PHÂN TÍCH SỰ KHÁC BIỆT\n" + reading + "\n\n"
         "Mức thay đổi % là so với tham chiếu của từng chỉ số, "
         "không phải chênh lệch hiệu suất giữa hai danh mục; "
         "không giả định hai phút chưa ghép có dữ liệu."
@@ -435,7 +460,10 @@ def quality_message(reader, now):
             f"Phút nguồn hợp lệ: {len(rows)} | Tổng bản ghi: {raw_count}\n"
             f"Ngoài khung hoặc lặp phút: {invalid}\n"
             f"Khoảng cách giữa 2 mốc cùng buổi >5 phút: {gap_count}\n"
-            f"Mốc đầu/cuối: {stamps[0]:%H:%M}–{stamps[-1]:%H:%M}"
+            f"Mốc đầu/cuối: {stamps[0]:%H:%M}–{stamps[-1]:%H:%M}\n"
+            "Giải thích: bản tin có khoảng trống không đồng nghĩa thị trường "
+            "đứng yên trong khoảng đó. Khi phân tích độ rộng, VN-Breadth chỉ "
+            "dùng các phút thật sự ghi nhận và không tự điền giá thiếu."
         )
     lines.append(
         "Đây là số bản ghi quan sát, không phải kiểm định đầy đủ "
