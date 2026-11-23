@@ -110,7 +110,8 @@ class CompanionTests(TestCase):
     def test_why_and_brief_explain_real_observation_not_future_price(self):
         why=command_response("/why VNINDEX",reader,None,NOW)
         self.assertIn("TẠI SAO BOT",why)
-        self.assertIn("hai",why.lower())
+        self.assertIn("nhiều hơn",why.lower())
+        self.assertIn("33,3%.",why)
         self.assertIn("09:00",why)
         self.assertIn("33,3%",why)
         self.assertIn("mốc nguồn cuối",why)
