@@ -76,6 +76,13 @@ class StockLookupTests(TestCase):
         with self.assertRaises(ValueError):
             stock_story("FPT;DELETE",[],[],"VNINDEX")
 
+    def test_mismatched_source_price_percent_is_flagged_not_hid(self):
+        observation=stock("10:05",price=115000,change=1.0)
+        result=stock_story("FPT",[observation],
+                           [index("10:05")],"VNINDEX")
+        self.assertIn("khác đáng kể",result["snapshot"])
+        self.assertIn("kiểm tra bản tin gốc",result["snapshot"])
+
     def test_one_point_does_not_claim_intraday_trend(self):
         result=stock_story("HPG",[stock("10:05",symbol="HPG")],
                            [index("10:05")],"VNINDEX")
