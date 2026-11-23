@@ -439,7 +439,8 @@ def render_history_or_indicators(df: pd.DataFrame, last, chosen_index: str,
 
 
 def render_stocks_or_report(chosen_date: str, chosen_index: str,
-                            df: pd.DataFrame, page: str):
+                            df: pd.DataFrame, page: str,
+                            raw_index_rows: list[dict] | None = None):
     """Both pages use exactly the same stored universe and stock snapshot logic."""
     if page == "stocks":
         st.subheader("Cổ phiếu thuộc VNINDEX / VN30 theo WebSocket")
@@ -680,7 +681,9 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
             pdf_bytes = build_section_pdf(
                 section=report_section,
                 index_code=chosen_index, trading_date=chosen_date,
-                index_rows=df.to_dict("records"), history_rows=report_history,
+                index_rows=(raw_index_rows if raw_index_rows is not None
+                            else df.to_dict("records")),
+                history_rows=report_history,
                 stock_rows=pdf_stock_rows, membership=catalog_info,
                 compare_rows=comparison_rows, event_rows=event_rows,
                 selected_symbol=selected_pdf_symbol,
@@ -826,6 +829,10 @@ def dashboard():
         lambda r: net_breadth(r["advances"], r["declines"], r["no_change"]), axis=1
     )
     raw_count = len(df)
+    # The UI renders one qualified row per source minute. Preserve the
+    # original saved records for PDF auditing; do not pass only deduplicated
+    # UI rows and then misleadingly call them all stored records.
+    raw_report_index_rows = df.to_dict("records") if page == "reports" else None
     df = pd.DataFrame(market_minutes(df.to_dict("records")))
     if df.empty:
         st.warning("Không có phút nguồn hợp lệ trong khung quan sát của phiên đã chọn.")
@@ -848,7 +855,10 @@ def dashboard():
     elif page in ("history", "indicators"):
         render_history_or_indicators(df, last, chosen_index, chosen_date, page)
     elif page in ("stocks", "reports"):
-        render_stocks_or_report(chosen_date, chosen_index, df, page)
+        render_stocks_or_report(
+            chosen_date, chosen_index, df, page,
+            raw_index_rows=raw_report_index_rows,
+        )
     elif page == "comparison":
         render_comparison(query, chosen_date, mode)
     elif page == "events":
