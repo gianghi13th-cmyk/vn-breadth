@@ -14,13 +14,28 @@ from src.analytics.ws_stock_insights import (
 )
 
 
+def select_stock_from_heatmap(symbol, chosen_date):
+    """Set the symbol for the ONE detail panel that renders below the map.
+
+    No separate second analysis is rendered in the heatmap. Keep the URL
+    deep-link in sync without discarding selected date/index/theme params.
+    """
+    code=clean_stock_symbol(symbol)
+    if code is None:
+        return False
+    st.session_state[f"vb_stock_lookup_{chosen_date}"]=code
+    st.session_state[f"vb_stock_requested_{chosen_date}"]=code
+    st.query_params["symbol"]=code
+    return True
+
+
 def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
     symbols=sorted({
         str(code).strip().upper() for code in available
         if clean_stock_symbol(str(code)) is not None
     })
     st.markdown("---")
-    st.markdown("### 🔎 Tra cứu và hiểu một mã cổ phiếu")
+    st.markdown("### 🔎 Tra cứu và phân tích một mã cổ phiếu")
     st.write(
         "Nhập mã như **FPT, HPG, VCB** để xem bản tin mà VN-Breadth đã nhận "
         "qua NEO: giá, thay đổi so tham chiếu, thanh khoản, khối ngoại và "
@@ -78,10 +93,9 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
 
 
 def render_stock_analysis(query,chosen_date,chosen_index,index_df,code):
-    """Render source-backed details for a chosen ticker at the call site.
+    """Single source-backed research renderer, invoked only by stock lookup.
 
-    Heatmap now calls this directly below its button, instead of changing
-    query parameters and leaving the result far above the user's viewport.
+    The heatmap updates the chosen symbol; it never renders another copy.
     """
     code=clean_stock_symbol(code)
     if code is None:
@@ -110,8 +124,8 @@ def render_stock_analysis(query,chosen_date,chosen_index,index_df,code):
     price=result["price"]
     pct=result["change"]
     a,b,c,d=st.columns(4)
-    a.metric("Giá NEO gần nhất",
-             f'{format_vn_number(price,0)} đồng/CP' if price is not None else "—")
+    a.metric("Giá NEO gần nhất (đồng/CP)",
+             format_vn_number(price,0) if price is not None else "—")
     b.metric("So với tham chiếu",
              ('+' if pct>0 else '')+format_vn_number(pct,2)+'%'
              if pct is not None else "—")
