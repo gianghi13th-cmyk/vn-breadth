@@ -554,7 +554,14 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     "foreign_net_value": "GT ròng NĐTNN (đồng)"
                 })
                 st.dataframe(shown, hide_index=True, width="stretch")
-                render_stock_distribution(stock_df, group_choice, normalise_theme(st.query_params.get("theme", "light")))
+                render_stock_distribution(
+                    stock_df, group_choice,
+                    normalise_theme(st.query_params.get("theme", "light")),
+                    query=query,
+                    chosen_date=chosen_date,
+                    chosen_index=chosen_index,
+                    index_df=df,
+                )
                 st.download_button(
                     "Xuất bảng cổ phiếu CSV",
                     data=shown.to_csv(index=False).encode("utf-8-sig"),

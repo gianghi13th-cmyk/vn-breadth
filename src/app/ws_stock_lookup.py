@@ -36,7 +36,10 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
     if requested and not clean_stock_symbol(requested):
         st.warning("Mã trên liên kết không hợp lệ. Hãy nhập mã gồm 2–8 chữ/số.")
         requested=""
-    default=requested or (symbols[0] if symbols else "")
+    # Do not run a random alphabetical ticker report for every new visitor.
+    # The user selects a symbol, follows a validated URL or opens it from
+    # the heatmap; all three actions are deliberate.
+    default=requested or ""
     field_key=f"vb_stock_lookup_{chosen_date}"
     last_link_key=f"vb_stock_requested_{chosen_date}"
     if field_key not in st.session_state:
@@ -71,6 +74,19 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
         )
         return
 
+    render_stock_analysis(query,chosen_date,chosen_index,index_df,code)
+
+
+def render_stock_analysis(query,chosen_date,chosen_index,index_df,code):
+    """Render source-backed details for a chosen ticker at the call site.
+
+    Heatmap now calls this directly below its button, instead of changing
+    query parameters and leaving the result far above the user's viewport.
+    """
+    code=clean_stock_symbol(code)
+    if code is None:
+        st.warning("Mã cổ phiếu không hợp lệ.")
+        return
     stock=query(
         """SELECT symbol, observed_date, minute_bucket, received_at,
                   close_price, price_change, percent_price_change,
