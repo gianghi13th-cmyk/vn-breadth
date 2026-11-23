@@ -130,16 +130,34 @@ Chạy retention **kiểm tra không ghi dữ liệu**:
 .venv/bin/python -m src.data.ws_retention --sessions 10
 ```
 
-### Xuất báo cáo PDF từ web
+### Xuất PDF trên website (đối chiếu với phân tích hiện tại)
 
-Tại mục **Xuất báo cáo phân tích PDF**, chọn:
-- Báo cáo tổng hợp (toàn bộ).
-- Tổng quan thị trường và cảnh báo.
-- Chỉ báo tài chính và độ rộng.
-- Lịch sử 5–10 phiên.
-- Cổ phiếu và chất lượng dữ liệu.
+Tại trang **Báo cáo**, chọn ngày, VNINDEX/VN30 và nhóm cổ phiếu. Có:
 
-Tất cả đều dùng **ngày/chỉ số/nhóm cổ phiếu đang chọn**, hiển thị rõ dữ liệu chưa đủ. Các PDF tự động này **không thay thế báo cáo cuối kỳ 8–12 trang** có kiến trúc, phương pháp, kiểm thử và phân tích kết quả.
+- **Bản tin nhanh theo phiên:** bản PDF cô đọng cho người mới, dựa trên cùng
+  `market_story()` như phần diễn giải của website và Telegram, gồm mốc cuối,
+  chỉ số, số mã tăng/giảm, lệch pha quan sát, các điểm nên kiểm tra tiếp.
+- **Báo cáo chuyên sâu:** các chương về độ rộng, diễn biến nội phiên, lịch sử
+  đủ độ phủ, phân loại lệch pha, hậu kiểm, so sánh chỉ số, phân phối mã và
+  chất lượng dữ liệu; cho phép chọn thêm một mã cổ phiếu làm phần phụ lục.
+- **Phân tích một mã cổ phiếu:** chọn mã có stockInfo đã lưu và xem cùng
+  `stock_story()` như trang tra cứu: mức giá NEO, biến động so tham chiếu,
+  đối chiếu chỉ số tại mốc nguồn không nhìn trước (tối đa 5 phút), thanh
+  khoản/khối ngoại lũy kế, biểu đồ mốc 5 phút có ngắt khoảng thiếu dữ liệu.
+- **Từng chương riêng:** dành cho người chỉ cần biểu đồ, lịch sử, bản đồ
+  biến động, hậu kiểm hoặc chất lượng dữ liệu.
+
+Bản đồ màu trong PDF chỉ là **mẫu mã NEO đã thu thập**, không đại diện vốn
+hóa hay toàn HOSE. Phần giải thích và định dạng số Việt Nam được đồng bộ
+với website. Không có mục MA Participation vì chưa đủ giá đóng cửa lịch sử.
+Nguồn chính là bản tin NEO lưu trong SQLite, chỉ đọc; PDF không lấy giá giả
+hay khẳng định là báo giá realtime. Tệp PDF này **không thay thế** báo cáo
+cuối kỳ 8–12 trang phải nộp cho giảng viên.
+
+Đối chiếu trước khi phát hành: chọn cùng ngày/chỉ số/mã trên website và PDF,
+so điểm chỉ số, phần trăm biến động, độ rộng, số mã tăng/giảm, số phút nguồn,
+thời gian nguồn và kết quả hậu kiểm; kiểm tra PDF trên màn hình ở cả chế độ
+có đủ/thiếu dữ liệu.
 
 ### Kiểm thử
 
