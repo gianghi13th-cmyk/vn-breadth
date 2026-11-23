@@ -43,6 +43,17 @@ systemd vn-breadth-retention.timer -> src/data/ws_retention.py
 
 Các hàm phân tích có xử lý mẫu số 0, dữ liệu thiếu và giá trị không hợp lệ. Độ phủ phiên hiện dùng quy tắc kiểm tra kỹ thuật sơ bộ, **không bảo đảm tất cả phút đều có dữ liệu**.
 
+## Điều hướng gọn: 6 nhóm chính
+
+Thanh trên chỉ hiển thị **Trang chủ · Thị trường · Phân tích · Cổ phiếu · Kiểm chứng · Báo cáo**, vẫn có nút chuyển chế độ Light/Dark. Khi mở một nhóm có nhiều chức năng, thanh phụ bên dưới cho phép chuyển đúng trang con:
+
+- **Thị trường**: Tổng quan `?page=overview`, Diễn biến `?page=market`, Chỉ báo `?page=indicators`.
+- **Phân tích**: Lịch sử nhiều phiên `?page=history`, So sánh VNINDEX–VN30 `?page=comparison`.
+- **Kiểm chứng**: Nhật ký tín hiệu `?page=events`, Chất lượng dữ liệu `?page=quality`.
+- **Hỗ trợ**: vẫn hoạt động tại `?page=support`, chỉ dẫn link từ footer thay vì chiếm chỗ trên menu.
+
+Các trang cũ, PDF, CSV và tham số `theme=light/dark` được giữ nguyên; việc thu gọn menu **không gộp nhiều biểu đồ vào cùng một lần tải trang**.
+
 ## Sáu tính năng phân tích chuyên sâu (2026-11-23)
 
 Website vẫn dùng Streamlit, SQLite ở chế độ **chỉ đọc**, cùng collector hiện tại. Không cần chuyển sang Vercel hoặc cài collector mới.
