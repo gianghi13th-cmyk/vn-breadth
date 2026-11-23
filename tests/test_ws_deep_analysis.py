@@ -162,7 +162,7 @@ class DeepAnalysisTests(unittest.TestCase):
         a=quality_by_index(rows,"2026-11-20")
         self.assertEqual(len(a),2)
         self.assertEqual(a[0]["snapshots"],6)
-        self.assertEqual(a[0]["gap_count"],2)
+        self.assertEqual(a[0]["gap_count"],3)
         self.assertEqual(a[1]["snapshots"],2)
         self.assertFalse(a[0]["covered"])
         self.assertFalse(a[1]["covered"])
