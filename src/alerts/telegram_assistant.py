@@ -97,7 +97,7 @@ Thử <code>/news ngân hàng</code> để lọc theo từ khóa.
 🏠 <b>/start</b> — Mở lại phần giới thiệu này.
 
 🔔 <b>CẢNH BÁO TỰ ĐỘNG</b>
-Khi hệ thống cảnh báo riêng được kích hoạt, bot có thể chủ động gửi cảnh báo lệch pha đủ điều kiện và tổng kết phiên. Không có tín hiệu đủ điều kiện thì sẽ không có thông báo.
+Chức năng gửi cảnh báo chủ động hiện chỉ dành cho tài khoản quản trị VN-Breadth. Mọi người có thể dùng lệnh /alerts để xem nhật ký tín hiệu đã lưu; bot không tự động gửi thông báo cho người dùng mới.
 
 ⚠️ <b>LƯU Ý QUAN TRỌNG</b>
 Đây là dự án FinTech phục vụ học tập và phân tích mô tả, không dự báo giá, không đặt lệnh và không phải khuyến nghị mua/bán. Kết quả phụ thuộc độ đầy đủ và độ trễ của dữ liệu nguồn.
@@ -423,8 +423,9 @@ def website_message():
         return (
             "VN-Breadth | Website\n"
             "Chưa cấu hình địa chỉ HTTPS công khai để mở từ Telegram.\n"
-            "Nếu đang học trên VPS, hãy dùng VS Code Port Forward 8502 "
-            "và truy cập http://localhost:8502 trên máy của bạn."
+            "Bạn vẫn có thể tra cứu dữ liệu đã lưu ngay tại bot. "
+            "Nếu bạn là người quản trị VPS, website có thể được truy cập "
+            "riêng thông qua VS Code Port Forward cổng 8502."
         )
     return ("🌐 VN-Breadth | Mở website:\n" + url + "\n"
             "Trang tổng quan có dữ liệu nguồn, biểu đồ và báo cáo PDF chi tiết.")
