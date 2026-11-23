@@ -23,7 +23,7 @@ def clean_stock_symbol(symbol):
     return cleaned if SYMBOL_RE.fullmatch(cleaned) else None
 
 
-def timeformat_vn_number(value):
+def time_vn(value):
     try:
         dt = datetime.fromisoformat(str(value))
         if dt.tzinfo is None:
@@ -41,8 +41,8 @@ def observed_stock_rows(rows, symbol=None):
         code = clean_stock_symbol(row.get("symbol"))
         if not code or (expected is not None and expected != code):
             continue
-        dt = timeformat_vn_number(row.get("received_at"))
-        bucket = timeformat_vn_number(row.get("minute_bucket"))
+        dt = time_vn(row.get("received_at"))
+        bucket = time_vn(row.get("minute_bucket"))
         price = finite(row.get("close_price"))
         if dt is None or bucket is None or price is None or price <= 0:
             continue
@@ -50,10 +50,10 @@ def observed_stock_rows(rows, symbol=None):
             continue
         key = (code,bucket)
         old = unique.get(key)
-        if old is None or dt >= timeformat_vn_number(old.get("received_at")):
+        if old is None or dt >= time_vn(old.get("received_at")):
             unique[key] = dict(row)
     return sorted(unique.values(),
-                  key=lambda r: (timeformat_vn_number(r["minute_bucket"]),timeformat_vn_number(r["received_at"])))
+                  key=lambda r: (time_vn(r["minute_bucket"]),time_vn(r["received_at"])))
 
 
 def stock_plot_segments(rows, *, max_gap_minutes=10):
@@ -63,7 +63,7 @@ def stock_plot_segments(rows, *, max_gap_minutes=10):
     active=[]
     previous=None
     for row in observations:
-        dt=timeformat_vn_number(row["minute_bucket"])
+        dt=time_vn(row["minute_bucket"])
         if previous is not None:
             gap=(dt-previous).total_seconds()/60
             if _session(previous)!=_session(dt) or gap>max_gap_minutes or gap<=0:
@@ -77,14 +77,18 @@ def stock_plot_segments(rows, *, max_gap_minutes=10):
     return segments
 
 
-def matching_index(stock_row, index_rows):
-    """Most recent index source timestamp <= actual stock reception, <=5m old."""
-    stock_time=timeformat_vn_number(stock_row.get("received_at"))
+def matching_index(stock_row, index_rows, expected_index=None):
+    """Last source <= stock reception, <=5m old, strictly from chosen index."""
+    if expected_index is not None and expected_index not in ("VNINDEX","VN30"):
+        raise ValueError("Invalid comparison index")
+    stock_time=time_vn(stock_row.get("received_at"))
     if stock_time is None:
         return None,None
     candidates=[]
     for row in index_rows:
-        dt=timeformat_vn_number(row.get("source_ts") or row.get("minute_bucket"))
+        if expected_index is not None and row.get("index_code")!=expected_index:
+            continue
+        dt=time_vn(row.get("source_ts") or row.get("minute_bucket"))
         change=finite(row.get("index_percent_change"))
         if dt is None or change is None:
             continue
@@ -132,9 +136,9 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
     volume=finite(latest.get("total_trading_volume"))
     turnover=finite(latest.get("total_trading_value"))
     foreign=finite(latest.get("foreign_net_value"))
-    received=timeformat_vn_number(latest.get("received_at"))
-    first_time=timeformat_vn_number(obs[0].get("received_at"))
-    index_row,lag=matching_index(latest,index_rows)
+    received=time_vn(latest.get("received_at"))
+    first_time=time_vn(obs[0].get("received_at"))
+    index_row,lag=matching_index(latest,index_rows,index_code)
     index_change=finite(index_row.get("index_percent_change")) if index_row else None
     price_label=f"{format_vn_number(price,0)} đồng/CP"
     movement=(
@@ -207,7 +211,7 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
                    "diễn biến nội phiên. Biểu đồ sẽ chỉ có một điểm.")
     missing=0
     for prev,nxt in zip(obs,obs[1:]):
-        a,b=timeformat_vn_number(prev["minute_bucket"]),timeformat_vn_number(nxt["minute_bucket"])
+        a,b=time_vn(prev["minute_bucket"]),time_vn(nxt["minute_bucket"])
         if _session(a)==_session(b) and (b-a).total_seconds()>600:
             missing+=1
     caveat=(
