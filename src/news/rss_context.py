@@ -31,7 +31,11 @@ def _safe_article_url(value):
         for domain in ALLOWED_ARTICLE_HOSTS
     ):
         return None
-    if parsed.username or parsed.password or parsed.port not in (None, 443):
+    try:
+        invalid_port = parsed.port not in (None, 443)
+    except ValueError:
+        return None
+    if parsed.username or parsed.password or invalid_port:
         return None
     return url
 
