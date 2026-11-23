@@ -1,4 +1,4 @@
-"""VN-Breadth 2.0 | multi-page market breadth research PDF.
+"""VN-Breadth | PDF export aligned with the current website and Telegram companion.
 
 Generates evidence-qualified Vietnamese analysis from stored VPBankS NEO rows.
 No database connection, live fetch, predictions or simulated financial figures.
@@ -561,7 +561,7 @@ def _ticker_detail(story, sty, context):
     code = context.get("selected_symbol")
     records = context.get("stock_detail_rows") or []
     _section(
-        story, sty, "12 / TRA CỨU CỔ PHIẾU",
+        story, sty, "PHẦN MỞ RỘNG / TRA CỨU CỔ PHIẾU",
         "Một cổ phiếu trong bối cảnh thị trường",
         "Số liệu chỉ từ những bản tin stockInfo NEO đã lưu. "
         "Giá khớp gần nhất không mặc nhiên là giá đóng cửa chính thức; "
@@ -1288,6 +1288,28 @@ def _method(story, sty, context):
              ("Lệch pha", "Dấu % thay đổi chỉ số ngược dấu A−D tại một mốc"),
              ("Độ phủ sơ bộ", "≥140 snapshot/chỉ số; đầu ≤09:30; cuối ≥14:45"),
            ], proportions=[.31,.69], cap=7)
+    group = context.get("membership", {}).get("group")
+    if group:
+        story.append(_p(
+            f"Phạm vi bảng cổ phiếu được chọn trên website: {group}. "
+            "Các xếp hạng và bản đồ màu chỉ áp dụng cho những mã trong nhóm "
+            "có bản tin NEO hợp lệ ngày này, không thay thế toàn sàn.",
+            sty, "small",
+        ))
+    story.append(_p(
+        "Vai trò các phần trong sản phẩm: website dùng để xem chỉ báo, "
+        "bản đồ nhiệt và tra cứu từng mã; Telegram Market Companion là "
+        "trợ lý nhận cảnh báo theo đăng ký, giải thích nhanh và dẫn về "
+        "website để kiểm chứng. PDF là ảnh chụp kết quả tại ngày/mốc "
+        "nguồn đã chọn, không phải báo cáo realtime.",
+        sty, "small",
+    ))
+    story.append(_p(
+        "Báo cáo không sử dụng MA Participation vì chưa có đủ 20/50/200 "
+        "phiên giá đóng cửa lịch sử thật cho từng mã. "
+        "Không tự lấy dữ liệu 5 phút thay cho giá đóng cửa theo ngày.",
+        sty, "small",
+    ))
     story.append(_p("Quy tắc đọc kết quả", sty, "h"))
     story.append(_p(
         "1. Trạng thái thị trường là đối chiếu dấu chỉ số và độ rộng, "
@@ -1396,12 +1418,12 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         steps.append(_stocks)
     if section in ("full", "distribution"):
         steps.append(_distribution)
-    if section == "ticker" or (section == "full" and selected_symbol):
-        steps.append(_ticker_detail)
     if section in ("full", "events"):
         steps.append(_event_audit)
     if section in ("full", "quality"):
         steps.append(_quality_deep)
+    if section == "ticker" or (section == "full" and selected_symbol):
+        steps.append(_ticker_detail)
     if section != "brief":
         steps.append(_method)
     for i, step in enumerate(steps):
