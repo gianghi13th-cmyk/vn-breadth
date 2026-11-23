@@ -605,7 +605,7 @@ def dashboard():
     if page == "home":
         render_home_hero(mode)
         render_feature_cards(mode)
-        render_telegram_teaser()
+        render_telegram_teaser(mode)
         render_home_intro(mode)
         if DB_PATH.is_file():
             try:
