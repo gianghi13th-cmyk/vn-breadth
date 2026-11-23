@@ -34,7 +34,7 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)), "Duplicate page keys")
         self.assertEqual(set(keys), {
             "home", "overview", "market", "indicators", "history",
-            "stocks", "reports", "quality", "support",
+            "stocks", "comparison", "events", "reports", "quality", "support",
         })
         self.assertIn('href="{href}"', self.theme)
         self.assertIn('href="{page_url(key, mode)}"', self.theme)
@@ -50,6 +50,8 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertIn('elif page == "market":', self.dashboard)
         self.assertIn('elif page in ("history", "indicators"):', self.dashboard)
         self.assertIn('elif page in ("stocks", "reports"):', self.dashboard)
+        self.assertIn('elif page == "comparison":', self.dashboard)
+        self.assertIn('elif page == "events":', self.dashboard)
         self.assertIn('render_home_intro(mode)', self.dashboard)
         self.assertIn('render_page_intro(page)', self.dashboard)
         self.assertIn('render_support_page()', self.dashboard)
@@ -89,17 +91,17 @@ class PurpleThemeTests(unittest.TestCase):
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards()
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 4)
-            self.assertEqual(markup.count('target="_self"'), 4)
-            for page in ("overview", "market", "indicators", "stocks"):
+            self.assertEqual(markup.count('class="vb-feature"'), 6)
+            self.assertEqual(markup.count('target="_self"'), 6)
+            for page in ("overview", "market", "indicators", "stocks", "comparison", "events"):
                 self.assertIn(f'href="?page={page}&amp;theme=light"', markup)
 
 
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards(mode="dark")
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 4)
-            for page in ("overview", "market", "indicators", "stocks"):
+            self.assertEqual(markup.count('class="vb-feature"'), 6)
+            for page in ("overview", "market", "indicators", "stocks", "comparison", "events"):
                 self.assertIn(f'href="?page={page}&amp;theme=dark"', markup)
 
     def test_svg_vector_art_survives_streamlit_sanitization(self):
@@ -136,9 +138,9 @@ class PurpleThemeTests(unittest.TestCase):
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards(mode="light")
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 4)
-            self.assertEqual(markup.count('class="vb-feature-icon"'), 4)
-            self.assertEqual(markup.count('class="vb-icon '), 4)
+            self.assertEqual(markup.count('class="vb-feature"'), 6)
+            self.assertEqual(markup.count('class="vb-feature-icon"'), 6)
+            self.assertEqual(markup.count('class="vb-icon '), 6)
             self.assertNotIn("<svg", markup)
 
         chart_css = hero_chart_css()
