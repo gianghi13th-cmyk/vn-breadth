@@ -322,7 +322,7 @@ def alerts_message(reader, now, code="VNINDEX"):
             parts.append(
                 f"• {e['start_dt']:%H:%M}–{e['end_dt']:%H:%M}: "
                 f"{e['label']} · {e['points']} mốc · "
-                f"độ trải {e['span_minutes']:g} phút\\n"
+                f"độ trải {e['span_minutes']:g} phút\n"
                 f"  → {intro}{opening}{movement}"
             )
         details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
@@ -666,7 +666,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         command.strip(),re.IGNORECASE,
                     )
                     deep_target = re.fullmatch(
-                        r"/start(?:@[A-Za-z0-9_]+)?\\s+(chart|chart_vn30)",
+                        r"/start(?:@[A-Za-z0-9_]+)?\s+(chart|chart_vn30)",
                         command.strip(),re.IGNORECASE,
                     )
                     code = (
