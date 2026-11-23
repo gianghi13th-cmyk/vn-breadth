@@ -517,8 +517,6 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
         pdf_stock_rows = stock_df.to_dict("records") if not stock_df.empty else []
 
         if page == "stocks":
-            render_stock_lookup(query,chosen_date,chosen_index,df,
-                                observed_stock_symbols)
             if expected_count:
                 st.metric("Số mã có dữ liệu / danh sách thành phần",
                           f"{len(stock_df):,} / {expected_count:,}")
@@ -568,6 +566,13 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     file_name=f"vn_breadth_{group_choice}_{chosen_date}.csv",
                     mime="text/csv",
                 )
+            # Exactly ONE detailed research panel in the Stocks page.
+            # The heatmap button populates its symbol BEFORE the panel
+            # renders, while Telegram links and manual typing use this
+            # same renderer (rather than creating a second chart).
+            render_stock_lookup(
+                query,chosen_date,chosen_index,df,observed_stock_symbols
+            )
         else:
             st.subheader("Xuất báo cáo VN-Breadth từ dữ liệu đang xem")
             st.write(
