@@ -27,6 +27,11 @@ from src.analytics.ws_breadth_analysis import (
     cumulative_ad_series, intraday_alignment, liquidity_change,
     net_breadth, session_is_well_covered,
 )
+from src.analytics.ws_deep_analysis import (
+    DIVERGENT, STATE_NAMES, compare_at_shared_minutes, event_followups,
+    market_explanation, market_state, quality_by_index, stock_distribution,
+    timeline_segments,
+)
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
 
 PURPLE = colors.HexColor("#4B115F")
@@ -52,6 +57,11 @@ SUBTITLES = {
     "indicators": "PHÂN TÍCH CHỈ BÁO VÀ ĐỘ RỘNG",
     "history": "SO SÁNH DIỄN BIẾN NHIỀU PHIÊN",
     "stocks": "PHÂN TÍCH CỔ PHIẾU VÀ ĐỘ PHỦ",
+    "timeline": "TIMELINE CẢNH BÁO LỆCH PHA",
+    "distribution": "PHÂN PHỐI VÀ DÒNG TIỀN CỔ PHIẾU",
+    "comparison": "SO SÁNH VNINDEX VÀ VN30",
+    "events": "NHẬT KÝ VÀ HẬU KIỂM TÍN HIỆU",
+    "quality": "CHẤT LƯỢNG DỮ LIỆU CHUYÊN SÂU",
 }
 
 
@@ -625,6 +635,364 @@ def _stocks(story, sty, context):
         "các trường giá trị nhà đầu tư nước ngoài cần được hiểu theo payload nguồn.",
         sty, "small",
     ))
+
+
+# Features introduced alongside the advanced Streamlit dashboard.
+# The PDF uses the SAME pure analysis functions as the website.
+
+
+def _mini_histogram(story, sty, bins):
+    """Small, labeled distribution chart: count of valid stock observations."""
+    labels = ["≤-3%", "-3→-1", "-1→0", "0%", "0→1", "1→3", "≥3%"]
+    palette = [RED, RED, colors.HexColor("#D98DA1"), colors.HexColor("#A6A0AC"),
+               colors.HexColor("#B894D5"), VIOLET, PURPLE]
+    drawing = Drawing(WIDTH, 178)
+    drawing.add(Rect(0, 0, WIDTH, 178, strokeColor=RULE, fillColor=WHITE))
+    drawing.add(Rect(0, 175, WIDTH, 3, strokeColor=None, fillColor=VIOLET))
+    drawing.add(String(12, 158, "PHÂN PHỐI % THAY ĐỔI CỦA CỔ PHIẾU ĐÃ NHẬN",
+                       fontName="VNBreadthBold", fontSize=9.2, fillColor=PURPLE))
+    maximum = max([count for _,count in bins] + [1])
+    start = 49
+    plot_width = WIDTH-62
+    step = plot_width/7
+    for i, (_, count) in enumerate(bins):
+        bar_height = 104*count/maximum
+        x = start+i*step+step*.19
+        width = step*.62
+        if count:
+            drawing.add(Rect(x, 34, width, bar_height, strokeColor=None,
+                             fillColor=palette[i]))
+        drawing.add(String(x+width/2, 37+bar_height, str(count),
+                           fontName="VNBreadthBold", fontSize=7,
+                           fillColor=INK, textAnchor="middle"))
+        drawing.add(String(x+width/2, 17, labels[i],
+                           fontName="VNBreadth", fontSize=7,
+                           fillColor=MUTED, textAnchor="middle"))
+    story.extend([drawing, Spacer(1, 11)])
+
+
+def _timeline_strip(story, sty, rows):
+    """Each colored cell is an *observed snapshot*, not an elapsed minute."""
+    states = [market_state(row) for row in rows]
+    if not states:
+        story.append(_p("Chưa có bản tin hợp lệ để vẽ dải quan sát.", sty, "small"))
+        return
+    shades = {
+        "up_confirmed": VIOLET,
+        "down_confirmed": RED,
+        "up_divergent": ORANGE,
+        "down_divergent": colors.HexColor("#E1B154"),
+        "neutral": colors.HexColor("#96909D"),
+        "unknown": colors.HexColor("#E6DEE9"),
+    }
+    chart = Drawing(WIDTH, 103)
+    chart.add(String(0, 90, "DẢI TRẠNG THÁI THEO TỪNG BẢN TIN ĐÃ LƯU",
+                     fontName="VNBreadthBold", fontSize=9.4, fillColor=PURPLE))
+    n=len(states)
+    for i, state in enumerate(states):
+        x = WIDTH*i/n
+        chart.add(Rect(x, 56, max(WIDTH/n+.12, .5), 17,
+                       fillColor=shades[state], strokeColor=None))
+    if rows:
+        chart.add(String(0, 41, str(rows[0].get("minute_bucket",""))[11:16],
+                         fontName="VNBreadth",fontSize=7.5,fillColor=MUTED))
+        chart.add(String(WIDTH-38, 41, str(rows[-1].get("minute_bucket",""))[11:16],
+                         fontName="VNBreadth",fontSize=7.5,fillColor=MUTED))
+    legend = [
+        ("Tăng đồng thuận", VIOLET), ("Giảm đồng thuận", RED),
+        ("Lệch pha tăng", ORANGE), ("Lệch pha giảm", colors.HexColor("#E1B154")),
+        ("Trung tính", colors.HexColor("#96909D")),
+    ]
+    for i, (name, color) in enumerate(legend):
+        x = i % 3 * WIDTH/3
+        y = 22 - (i//3)*16
+        chart.add(Rect(x, y, 8, 8, strokeColor=None, fillColor=color))
+        chart.add(String(x+12, y, name, fontName="VNBreadth",
+                         fontSize=7.1, fillColor=INK))
+    story.extend([chart,Spacer(1,8)])
+
+
+def _timeline(story, sty, context):
+    rows=context["rows"]
+    segments=timeline_segments(rows)
+    signals=[s for s in segments if s["state"] in DIVERGENT]
+    known=[s for s in segments if s["state"]!="unknown"]
+    count_signals=sum(s["points"] for s in signals)
+    _section(story,sty,"04  /  ALERT TIMELINE",
+             "Dòng thời gian cảnh báo lệch pha",
+             "Các trạng thái được phân loại theo dấu biến động chỉ số và chênh lệch số mã tăng - giảm; không suy đoán phút không có bản tin.")
+    _headline_cards(story,sty,[
+        ("Bản tin đã lưu",str(len(rows))),
+        ("Đợt lệch pha",str(len(signals))),
+        ("Mốc lệch pha",str(count_signals)),
+        ("Mốc phân loại được",str(sum(s["points"] for s in known))),
+    ])
+    _timeline_strip(story,sty,rows)
+    if not signals:
+        _callout(story,sty,"KHÔNG GHI NHẬN LỆCH PHA",
+                 "Không có bản tin lệch pha theo quy tắc so dấu trong những quan sát nguồn đã lưu. "
+                 "Điều này không xác nhận toàn phiên không có lệch pha.")
+    else:
+        _callout(story,sty,"CÁCH ĐỌC",
+                 f"Tìm thấy {len(signals)} đợt và {count_signals} bản tin lệch pha. "
+                 "Mỗi đợt chỉ nối những bản tin cùng trạng thái, cách nhau tối đa 5 phút "
+                 "và không vượt qua giờ nghỉ trưa. Đây không phải tổng thời lượng thật.",
+                 accent=ORANGE)
+        recent=signals[-9:]
+        _table(story,sty,
+               ["Bắt đầu","Mốc cuối","Loại trạng thái","Số mốc","Độ trải (phút)"],
+               [(x["start_dt"].strftime("%H:%M"),
+                 x["end_dt"].strftime("%H:%M"),
+                 x["label"],str(x["points"]),_fmt(x["span_minutes"],0))
+                for x in recent],
+               [.14,.14,.40,.13,.19],cap=9)
+    story.append(_p(
+        "Độ trải là chênh lệch thời gian giữa bản tin đầu và cuối của một đợt. "
+        "Một bản tin đơn lẻ có độ trải 0 phút; một khoảng mất dữ liệu không được "
+        "quy thành thời gian có tín hiệu. Lệch pha không phải khuyến nghị mua/bán.",
+        sty,"small"))
+
+
+def _two_series_chart(story,sty,pairs,key_a,key_b,label,unit):
+    """Two index series at strictly shared source minutes; no forward filling."""
+    valid=[r for r in pairs if _float(r.get(key_a)) is not None
+           and _float(r.get(key_b)) is not None]
+    if len(valid)<2:
+        story.append(_p("Chưa đủ hai phút chung có dữ liệu hợp lệ để dựng biểu đồ "
+                        + label.lower()+".",sty,"small"))
+        return
+    width,height=WIDTH,183
+    graph=Drawing(width,height)
+    graph.add(Rect(0,0,width,height,strokeColor=RULE,fillColor=WHITE))
+    graph.add(Rect(0,height-4,width,4,strokeColor=None,fillColor=VIOLET))
+    graph.add(String(13,height-24,label,fontName="VNBreadthBold",
+                     fontSize=9.2,fillColor=PURPLE))
+    low=min(min(r[key_a],r[key_b]) for r in valid)
+    high=max(max(r[key_a],r[key_b]) for r in valid)
+    pad=max(.12*(high-low),.1)
+    low-=pad
+    high+=pad
+    x0,y0,x1,y1=53,34,width-18,height-45
+    for step in range(4):
+        y=y0+(y1-y0)*step/3
+        graph.add(Line(x0,y,x1,y,strokeColor=RULE,strokeWidth=.5))
+        graph.add(String(6,y-3,_fmt(low+(high-low)*step/3,1),
+                         fontName="VNBreadth",fontSize=7,fillColor=MUTED))
+    for field,color in ((key_a,VIOLET),(key_b,ORANGE)):
+        pts=[]
+        for i,r in enumerate(valid):
+            pts.extend([x0+(x1-x0)*i/max(1,len(valid)-1),
+                        y0+(y1-y0)*(r[field]-low)/(high-low)])
+        graph.add(PolyLine(pts,strokeColor=color,strokeWidth=2.4))
+    graph.add(String(x0,14,str(valid[0]["minute_bucket"])[11:16],
+                     fontName="VNBreadth",fontSize=7,fillColor=MUTED))
+    graph.add(String(x1-37,14,str(valid[-1]["minute_bucket"])[11:16],
+                     fontName="VNBreadth",fontSize=7,fillColor=MUTED))
+    graph.add(String(width-166,height-24,"VNINDEX",fontName="VNBreadth",
+                     fontSize=7,fillColor=VIOLET))
+    graph.add(String(width-95,height-24,"VN30",fontName="VNBreadth",
+                     fontSize=7,fillColor=ORANGE))
+    story.extend([graph,Spacer(1,10)])
+
+
+def _comparison(story,sty,context):
+    from datetime import time
+    _section(story,sty,"06  /  BENCHMARK COMPARISON",
+             "So sánh VNINDEX và VN30",
+             "Đối chiếu hai chỉ số tại phút nguồn trùng nhau. Vì mức điểm VNINDEX và VN30 "
+             "khác thang đo, báo cáo so sánh % biến động so tham chiếu và Breadth Ratio.")
+    rows=context["compare_rows"]
+    pairs=compare_at_shared_minutes(rows,time(9,0),time(15,10))
+    if not pairs:
+        _callout(story,sty,"CHƯA CÓ PHÚT GHÉP CẶP",
+                 "Báo cáo chưa nhận đủ dữ liệu nguồn của VNINDEX và VN30 tại cùng phút. "
+                 "Không nội suy hay thay giá trị chỉ số còn thiếu.",accent=ORANGE)
+        return
+    last=pairs[-1]
+    _headline_cards(story,sty,[
+        ("Phút nguồn chung",str(len(pairs))),
+        ("% đổi VNINDEX",_signed(last.get("vnindex_index_percent_change"),2,"%")),
+        ("% đổi VN30",_signed(last.get("vn30_index_percent_change"),2,"%")),
+        ("Chênh Breadth",_signed(last.get("breadth_gap_pp"),2," đ.%")),
+    ])
+    _two_series_chart(story,sty,pairs,
+                      "vnindex_index_percent_change","vn30_index_percent_change",
+                      "% BIẾN ĐỘNG SO THAM CHIẾU", "%")
+    _two_series_chart(story,sty,pairs,
+                      "vnindex_breadth_ratio","vn30_breadth_ratio",
+                      "BREADTH RATIO (%) TẠI PHÚT NGUỒN CHUNG", "%")
+    gap=_float(last.get("breadth_gap_pp"))
+    if gap is not None:
+        conclusion=("độ rộng VNINDEX cao hơn VN30"
+                    if gap>0 else "độ rộng VN30 cao hơn VNINDEX"
+                    if gap<0 else "hai độ rộng bằng nhau")
+        story.append(_p(
+            f"Tại mốc chung cuối {str(last['minute_bucket'])[11:16]}, "
+            f"{conclusion} {_fmt(abs(gap),2,' điểm phần trăm')}. "
+            "Đây là so sánh số mã tăng trong phạm vi mỗi rổ, không phải hiệu suất "
+            "đầu tư hoặc bằng chứng nhóm vốn hóa lớn gây ra biến động chỉ số.",
+            sty))
+    story.append(_p(
+        "VN30 là tập con của VNINDEX nên hai mẫu không độc lập. Chỉ phút có "
+        "cả hai bản tin được dùng; phút thiếu ở một rổ được loại, không "
+        "forward-fill. Biến động so tham chiếu khác thay đổi giữa đầu/cuối mẫu.",
+        sty,"small"))
+
+
+def _distribution(story,sty,context):
+    stats=stock_distribution(context["stocks"])
+    _section(story,sty,"08  /  STOCK DISTRIBUTION",
+             "Phân phối biến động, thanh khoản & dòng tiền",
+             "Phân tích tập cổ phiếu có bản tin stockInfo, không đánh đồng mẫu được ghi "
+             "nhận với toàn thị trường.")
+    _headline_cards(story,sty,[
+        ("Mã có bản tin",str(stats["total"])),
+        ("% giá hợp lệ",str(stats["valid_returns"])),
+        ("Mã tăng / giảm",f'{stats["positive"]} / {stats["negative"]}'),
+        ("Trung vị % đổi",_signed(stats["median"],2,"%")),
+    ])
+    _mini_histogram(story,sty,stats["bins"])
+    if stats["valid_returns"]:
+        negative_pct=100*stats["negative"]/stats["valid_returns"]
+        story.append(_p(
+            f"Trong {stats['valid_returns']} mã có dữ liệu % thay đổi hợp lệ, "
+            f"{stats['negative']} mã giảm ({negative_pct:.1f}%), "
+            f"{stats['positive']} mã tăng và {stats['flat']} mã đứng giá. "
+            "Trung vị phản ánh vị trí giữa của phân phối mẫu, không phải mức thay "
+            "đổi của chỉ số có trọng số.",
+            sty))
+    else:
+        story.append(_p("Không có trường % biến động hợp lệ để mô tả phân phối.",
+                        sty,"small"))
+    money=stats["liquid"][:5]
+    story.append(_p("Giá trị giao dịch tích lũy lớn nhất trong tập đã lưu",sty,"h"))
+    _table(story,sty,["Mã","Giá trị (tỷ đồng)"],
+           [(r.get("symbol","N/A"),_fmt(r["_value"]/1e9,2)) for r in money],
+           [.32,.68],cap=5)
+    story.append(_p("Mua/bán ròng NĐTNN theo trường NEO",sty,"h"))
+    buys=stats["foreign_positive"][:3]
+    sells=stats["foreign_negative"][:3]
+    paired=[]
+    for i in range(max(len(buys),len(sells))):
+        buy=buys[i] if i<len(buys) else None
+        sell=sells[i] if i<len(sells) else None
+        paired.append((
+            buy.get("symbol","") if buy else "—",
+            _signed(buy["_foreign"]/1e9,2) if buy else "N/A",
+            sell.get("symbol","") if sell else "—",
+            _signed(sell["_foreign"]/1e9,2) if sell else "N/A",
+        ))
+    _table(story,sty,["Mua ròng","Tỷ đồng","Bán ròng","Tỷ đồng"],paired,
+           [.25,.25,.25,.25],cap=3)
+    story.append(_p(
+        "Giá trị giao dịch của mã là trường tích lũy tại snapshot cuối nhận được, "
+        "không phải tổng cộng các bản tin theo phút. Đơn vị tỷ đồng của "
+        "foreignNetValue chỉ được sử dụng theo giả định trường nguồn là VND; "
+        "cần kiểm tra schema NEO khi giải thích dòng tiền ngoại.",
+        sty,"small"))
+
+
+def _quality_deep(story,sty,context):
+    _section(story,sty,"10  /  DATA QUALITY CONTROL",
+             "Trung tâm chất lượng dữ liệu",
+             "Kiểm tra từng chỉ số riêng biệt, khoảng trống nguồn và mốc nhận. "
+             "Đánh giá độ phủ là proxy kỹ thuật, không xác nhận socket trực tuyến.")
+    q=quality_by_index(context["compare_rows"],context["date"])
+    both=sum(bool(item["covered"]) for item in q)
+    last_receipts=[x["last_received"] for x in q if x["last_received"]]
+    _headline_cards(story,sty,[
+        ("VNINDEX proxy", "Đạt" if q[0]["covered"] else "Chưa đạt"),
+        ("VN30 proxy", "Đạt" if q[1]["covered"] else "Chưa đạt"),
+        ("Chỉ số đạt proxy",f"{both}/2"),
+        ("Phiên đang xét",context["date"][5:]),
+    ])
+    _table(story,sty,
+           ["Chỉ số","Snapshot","Nguồn đầu","Nguồn cuối","Gap >5p","Độ phủ"],
+           [(r["index_code"],str(r["snapshots"]),
+             r["first"].strftime("%H:%M") if r["first"] else "N/A",
+             r["last"].strftime("%H:%M") if r["last"] else "N/A",
+             str(r["gap_count"]),
+             "Đạt sơ bộ" if r["covered"] else "Chưa đạt")
+            for r in q],
+           [.17,.17,.16,.16,.13,.21],cap=2)
+    for r in q:
+        if r["snapshots"]:
+            story.append(_p(
+                f"{r['index_code']}: số khoảng cách trên 5 phút trong cùng buổi "
+                f"{r['gap_count']}, gap dài nhất {_fmt(r['max_gap_minutes'],0,' phút')}. "
+                "Nghỉ trưa không được xem là gap.",
+                sty))
+    if last_receipts:
+        latest=max(last_receipts)
+        story.append(_p(
+            "Thời điểm máy nhận mới nhất trong dữ liệu phiên: "
+            +latest.isoformat(timespec="seconds")+". "
+            "Đây là bằng chứng về thời điểm đã lưu; không có khả năng xác nhận "
+            "hiện tại tiến trình collector vẫn kết nối WebSocket.",
+            sty))
+    state="Cả hai chỉ số đạt độ phủ thời gian sơ bộ." if both==2 else (
+        "Ít nhất một chỉ số chưa đạt proxy, hoặc chưa có dữ liệu. "
+        "Nên giới hạn phân tích ghép cặp và thận trọng với kết luận toàn phiên."
+    )
+    _callout(story,sty,"KẾT LUẬN KIỂM TOÁN",state,
+             accent=VIOLET if both==2 else ORANGE)
+    story.append(_p(
+        "Tiêu chí mỗi chỉ số: tối thiểu 140 snapshot, mốc đầu ≤09:30, mốc cuối "
+        "≥14:45. Đây là kiểm tra độ phủ sơ bộ, không thay thế đối soát bản tin gốc "
+        "hoặc xác minh dịch vụ bằng systemctl/journalctl trên VPS.",
+        sty,"small"))
+
+
+def _event_audit(story,sty,context):
+    _section(story,sty,"09  /  SIGNAL EVIDENCE",
+             "Nhật ký tín hiệu & hậu kiểm",
+             "Đo phản ứng điểm chỉ số sau mốc phát hiện lệch pha trên các phiên đã lưu, "
+             "không công bố xác suất thành công hay khả năng dự báo ngoài mẫu.")
+    rows=context["event_rows"] or context["rows"]
+    segments=timeline_segments(rows)
+    alert_segments=[x for x in segments if x["state"] in DIVERGENT]
+    reviews=event_followups(rows,segments,horizon_minutes=15,tolerance_minutes=5)
+    valid=[x for x in reviews if x["observed"]]
+    follow=sum(x["Kết quả mô tả"]=="Đi theo chiều độ rộng" for x in valid)
+    dates=len(set(str(r.get("trading_date") or str(r.get("minute_bucket",""))[:10])
+                  for r in rows))
+    _headline_cards(story,sty,[
+        ("Ngày có dữ liệu",str(dates)),
+        ("Đợt lệch pha",str(len(alert_segments))),
+        ("Có mốc hậu kiểm",str(len(valid))),
+        ("Thiếu hậu kiểm",str(len(reviews)-len(valid))),
+    ])
+    if not alert_segments:
+        _callout(story,sty,"CHƯA CÓ TÍN HIỆU TRONG MẪU",
+                 "Không ghi nhận đợt lệch pha trong dữ liệu được cung cấp "
+                 "cho cửa sổ này; không suy rộng sang những phút/phiên không được lưu.")
+        return
+    _table(story,sty,["Ngày","Giờ","Trạng thái","Sau 15p","Thay đổi điểm"],
+           [(r["Ngày"],r["Thời điểm phát hiện"],r["Loại"],
+             r["Mốc kiểm chứng"],_signed(r["Thay đổi điểm chỉ số"],2))
+            for r in reviews[-8:]],
+           [.20,.12,.35,.16,.17],cap=8)
+    if valid:
+        _callout(story,sty,"HẬU KIỂM MÔ TẢ",
+                 f"Trong {len(valid)} đợt có quan sát sau 15 phút (+ tối đa 5 phút dung sai), "
+                 f"{follow} đợt có điểm chỉ số thay đổi cùng chiều của A−D "
+                 f"({100*follow/len(valid):.1f}% trong mẫu hậu kiểm). "
+                 "Đây là tỷ lệ mô tả có điều kiện, KHÔNG phải độ chính xác dự báo.")
+    else:
+        _callout(story,sty,"CHƯA ĐỦ MỐC HẬU KIỂM",
+                 "Không có quan sát nguồn sau điểm phát hiện ở khoảng thời gian "
+                 "quy định. Không đánh giá tín hiệu là đúng hay sai.",accent=ORANGE)
+    story.append(_p(
+        "Quy trình: phân loại tại mốc phát hiện (không dùng dữ liệu tương lai), "
+        "sau đó tìm bản tin nguồn đầu tiên trong khoảng +15 đến +20 phút "
+        "trong CÙNG buổi giao dịch. Không lấy quan sát sau nghỉ trưa, không "
+        "nội suy mức điểm và không tự động đánh giá giao dịch.",
+        sty,"small"))
+    if len(valid)<5:
+        story.append(_p(
+            "CẢNH BÁO: dưới 5 đợt đủ dữ liệu hậu kiểm. Mẫu quá nhỏ để "
+            "đưa ra kết luận về độ tin cậy của cảnh báo.",
+            sty,"small"))
 
 
 def _method(story, sty, context):
