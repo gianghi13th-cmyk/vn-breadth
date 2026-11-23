@@ -31,6 +31,8 @@ from zoneinfo import ZoneInfo
 from src.analytics.ws_breadth_analysis import ad_difference, finite
 from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
 from src.analytics.ws_product_features import market_health, market_minutes
+from src.analytics.ws_editorial_insights import market_story
+from src.alerts.telegram_chart import render_market_png, send_market_photo
 from src.news.rss_context import fetch_headlines
 from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
 from src.alerts.telegram_access import public_private_message, RequestLimiter
@@ -48,6 +50,7 @@ COMMANDS = (
     ("market", "Tóm tắt VNINDEX và VN30"),
     ("breadth", "Độ rộng thị trường và trạng thái"),
     ("alerts", "Các đợt lệch pha đã ghi nhận"),
+    ("chart", "Biểu đồ chỉ số và độ rộng VNINDEX/VN30"),
     ("news", "Tiêu đề và nguồn tin RSS gần đây"),
     ("compare", "So sánh hai chỉ số theo phút chung"),
     ("quality", "Kiểm tra độ phủ dữ liệu nguồn"),
@@ -83,6 +86,10 @@ Bạn có thể chọn trực tiếp một trong hai nút VNINDEX hoặc VN30 tr
 
 🚨 <b>/alerts VNINDEX</b> | <b>/alerts VN30</b> — Nhật ký lệch pha theo chỉ số
 Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 mốc quan sát liên tiếp.
+
+📉 <b>/chart VNINDEX</b> | <b>/chart VN30</b> — Biểu đồ ngay trong chat
+Xem 2 đường diễn biến: phần trăm biến động chỉ số và tỷ lệ mã tăng theo phút lưu được.
+Bấm /breadth hoặc /alerts cũng sẽ nhận kèm một biểu đồ nếu dữ liệu và thư viện vẽ có sẵn.
 
 📰 <b>/news</b> — Tin tức thị trường
 Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
@@ -122,6 +129,7 @@ def welcome_keyboard():
         "keyboard": [
             ["/breadth VNINDEX", "/breadth VN30"],
             ["/alerts VNINDEX", "/alerts VN30"],
+            ["/chart VNINDEX", "/chart VN30"],
             ["/market", "/compare"],
             ["/news", "/quality"],
             ["/status", "/website"],
@@ -229,7 +237,7 @@ def _data_unavailable(code):
 
 
 def market_message(reader, now):
-    parts = ["VN-Breadth | Tóm tắt thị trường từ dữ liệu đã lưu"]
+    parts = ["VN-Breadth | Tổng quan thị trường từ dữ liệu đã lưu"]
     for code in INDICES:
         date, rows, raw_count = reader(code, now)
         if not rows:
@@ -240,17 +248,21 @@ def market_message(reader, now):
         a = _integer(row.get("advances"))
         d = _integer(row.get("declines"))
         flat = _integer(row.get("no_change"))
+        story = market_story(rows,code)
         parts.append(
             f"{code}: {_number(row.get('index_value'))} điểm | "
-            f"{_number(row.get('index_percent_change'), signed=True)}%\n"
-            f"Mã tăng/giảm/đứng: {a}/{d}/{flat}\n"
+            f"{_number(row.get('index_percent_change'), signed=True)}%\\n"
+            f"Mã tăng/giảm/đứng: {a}/{d}/{flat}\\n"
             f"Breadth: {_number(health['last_breadth'],1)}% | "
-            f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\n"
-            f"Trạng thái: {STATE_NAMES[health['last_state']]}\n"
-            + _source_line(date, row, rows, raw_count, now)
+            f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\\n"
+            f"Trạng thái: {STATE_NAMES[health['last_state']]}\\n"
+            + _source_line(date, row, rows, raw_count, now) + "\\n"
+            + "NHẬN ĐỊNH: " + story["meaning"] + "\\n"
+            + "DIỄN BIẾN: " + story["session"]
         )
-    parts.append("Dữ liệu ghi nhận từ NEO, có thể trễ. Không phải bảng giá trực tiếp hay khuyến nghị đầu tư.")
-    return "\n\n".join(parts)
+    parts.append("Lưu ý: điểm số và phân tích chỉ dựa trên bản tin NEO đã lưu, có thể trễ. "
+                 "Đồng thuận hoặc lệch pha không phải tín hiệu mua/bán.")
+    return "\\n\\n".join(parts)
 
 
 def breadth_message(reader, now, code="VNINDEX"):
@@ -259,16 +271,22 @@ def breadth_message(reader, now, code="VNINDEX"):
         return _data_unavailable(code)
     row = rows[-1]
     health = market_health(rows)
+    story = market_story(rows,code)
     return (
-        f"VN-Breadth | {code} · Độ rộng thị trường\n"
-        f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\n"
-        f"Breadth Ratio: {_number(health['last_breadth'],1)}%\n"
-        f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)} mã\n"
+        f"VN-Breadth | {code} · Độ rộng thị trường\\n"
+        f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\\n"
+        f"Breadth Ratio: {_number(health['last_breadth'],1)}%\\n"
+        f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)} mã\\n"
         f"Trung bình Breadth trong các mốc có dữ liệu: "
-        f"{_number(health['mean_breadth'],1)}%\n"
-        f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\n"
-        f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\n"
-        f"{_source_line(date,row,rows,raw_count,now)}\n"
+        f"{_number(health['mean_breadth'],1)}%\\n"
+        f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\\n"
+        f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\\n"
+        f"{_source_line(date,row,rows,raw_count,now)}\\n\\n"
+        "1. ĐỌC NHANH BẢN TIN\\n" + story["snapshot"] + "\\n\\n"
+        "2. HIỂU DIỄN BIẾN\\n" + story["meaning"] + "\\n\\n"
+        "3. NHÌN LẠI PHIÊN\\n" + story["session"] + "\\n\\n"
+        "4. LỆCH PHA ĐÁNG CHÚ Ý\\n" + story["episodes"] + "\\n\\n"
+        "5. CẦN XEM THÊM\\n" + story["watch"] + "\\n"
         "Số mốc không phải số phút liên tục; đây là thống kê mô tả, không dự báo."
     )
 
@@ -279,7 +297,7 @@ def alerts_message(reader, now, code="VNINDEX"):
         return _data_unavailable(code)
     episodes = [e for e in timeline_segments(rows)
                 if e["state"] in DIVERGENT and e["points"] >= 2]
-    header = f"VN-Breadth | {code} · Nhật ký lệch pha ({date})\n"
+    header = f"VN-Breadth | {code} · Nhật ký lệch pha ({date})\\n"
     if not episodes:
         details = "Không tìm thấy đợt lệch pha từ 2 mốc liên tiếp trong mẫu đã lưu."
     else:
@@ -290,10 +308,15 @@ def alerts_message(reader, now, code="VNINDEX"):
                 f"{e['label']} · {e['points']} mốc · "
                 f"độ trải {e['span_minutes']:g} phút"
             )
-        details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
+        details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\\n" + "\\n".join(parts)
+    story=market_story(rows,code)
     return (
-        header + details + "\n"
-        + _source_line(date, rows[-1], rows, raw_count, now) + "\n"
+        header + details + "\\n"
+        + _source_line(date, rows[-1], rows, raw_count, now) + "\\n\\n"
+        + "NHẬN ĐỊNH THỊ TRƯỜNG\\n" + story["meaning"] + "\\n\\n"
+        + "TỔNG HỢP TRONG PHIÊN\\n" + story["session"] + "\\n\\n"
+        + "GIẢI THÍCH CÁC ĐỢT LỆCH PHA\\n" + story["episodes"] + "\\n\\n"
+        + "NHÀ ĐẦU TƯ NÊN KIỂM TRA THÊM\\n" + story["watch"] + "\\n"
         "Nhật ký tín hiệu, không phải lịch sử thông báo đã gửi. "
         "Độ trải giữa hai mốc không chứng minh tín hiệu kéo dài liên tục."
     )
@@ -462,6 +485,7 @@ HELP = (
     "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
     "/breadth VNINDEX hoặc /breadth VN30 — phân tích độ rộng từng chỉ số\n"
     "/alerts VNINDEX hoặc /alerts VN30 — nhật ký lệch pha từng chỉ số\n"
+    "/chart VNINDEX hoặc /chart VN30 — đồ thị gửi ảnh trong chat\n"
     "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
     "/compare — đối chiếu VNINDEX/VN30 ở phút chung\n"
     "/quality — thống kê độ phủ từng chỉ số\n"
@@ -487,10 +511,19 @@ def command_response(text, reader, cache, now):
         return HELP
     if command == "market":
         return HELP if args else market_message(reader, now)
-    if command in ("breadth", "alerts"):
+    if command in ("breadth", "alerts", "chart"):
         code = args.upper() if args else "VNINDEX"
         if code not in INDICES:
             return f"Cú pháp: /{command} VNINDEX hoặc /{command} VN30"
+        if command == "chart":
+            date, rows, raw_count = reader(code,now)
+            return (
+                f"VN-Breadth | Biểu đồ {code}\n"
+                + (_source_line(date,rows[-1],rows,raw_count,now)
+                   if rows else _data_unavailable(code)) + "\n"
+                "Nếu có đủ dữ liệu và thư viện vẽ ảnh, biểu đồ hai phần sẽ được "
+                "gửi ngay sau tin nhắn này. Đường bị ngắt khi cách nguồn >5 phút."
+            )
         return (breadth_message(reader, now, code)
                 if command == "breadth" else alerts_message(reader, now, code))
     if command in ("compare", "quality", "status", "website"):
