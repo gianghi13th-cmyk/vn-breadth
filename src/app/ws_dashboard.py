@@ -30,6 +30,10 @@ from src.app.purple_theme import (
     render_feature_cards, render_page_intro, render_support_page, render_footer,
     normalise_theme, PAGES,
 )
+from src.app.ws_advanced_pages import (
+    render_market_insight, render_timeline, render_stock_distribution,
+    render_quality_hub, render_comparison, render_event_validation,
+)
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -228,6 +232,7 @@ def render_overview(df: pd.DataFrame, last, chosen_date: str, chosen_index: str)
         pass
 
     st.caption("Tất cả chỉ số phản ánh lần quan sát cuối của ngày được chọn; không mặc định là giá đóng cửa nếu phiên thiếu dữ liệu.")
+    render_market_insight(df, last)
 
 
 def render_market(df: pd.DataFrame, last):
@@ -277,6 +282,7 @@ def render_market(df: pd.DataFrame, last):
         "total_value": "GT giao dịch (đồng)", "source_ts": "Thời gian nguồn"
     })
     st.dataframe(shown.iloc[::-1], hide_index=True, width="stretch")
+    render_timeline(df, normalise_theme(st.query_params.get("theme", "light")))
 
 
 
@@ -441,14 +447,14 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
         stock_df = query("""
             WITH ranked AS (
               SELECT symbol, received_at, close_price, percent_price_change,
-                     total_trading_volume, foreign_net_value,
+                     total_trading_volume, total_trading_value, foreign_net_value,
                      ROW_NUMBER() OVER (
                  PARTITION BY symbol ORDER BY received_at DESC, minute_bucket DESC
                      ) AS rk
               FROM ws_stock_snapshots WHERE observed_date = ?
             )
             SELECT symbol, received_at, close_price, percent_price_change,
-                   total_trading_volume, foreign_net_value
+                   total_trading_volume, total_trading_value, foreign_net_value
             FROM ranked WHERE rk=1 ORDER BY symbol
         """, (chosen_date,))
         if selected_symbols is not None and not stock_df.empty:
@@ -488,9 +494,11 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     "symbol": "Mã", "received_at": "Lần nhận cuối",
                     "close_price": "Giá", "percent_price_change": "% thay đổi",
                     "total_trading_volume": "Tổng KL",
+                    "total_trading_value": "Tổng GTGD tích lũy (đồng)",
                     "foreign_net_value": "GT ròng NĐTNN (đồng)"
                 })
                 st.dataframe(shown, hide_index=True, width="stretch")
+                render_stock_distribution(stock_df, group_choice, normalise_theme(st.query_params.get("theme", "light")))
                 st.download_button(
                     "Xuất bảng cổ phiếu CSV",
                     data=shown.to_csv(index=False).encode("utf-8-sig"),
@@ -612,26 +620,7 @@ def dashboard():
     n_covered = int(daily["coverage_proxy"].sum())
 
     if page == "quality":
-        a, b, c = st.columns(3)
-        a.metric("Ngày có dữ liệu", len(dates))
-        b.metric("Ngày có đủ hai chỉ số", days_both)
-        c.metric("Ngày đạt độ phủ sơ bộ", n_covered)
-        st.subheader("Kiểm tra chất lượng từng phiên")
-        coverage = daily[["trading_date", "indices", "snapshots",
-                          "first_minute", "last_minute", "coverage_proxy"]].copy()
-        coverage["coverage_proxy"] = coverage["coverage_proxy"].map({
-            True: "Ước lượng đủ", False: "Chưa đủ / cần rà soát",
-        })
-        st.dataframe(coverage.rename(columns={
-            "trading_date": "Ngày", "indices": "Số chỉ số",
-            "snapshots": "Snapshots", "first_minute": "Đầu",
-            "last_minute": "Cuối", "coverage_proxy": "Độ phủ",
-        }), hide_index=True, width="stretch")
-        st.caption("Tiêu chí nội bộ: đủ 2 chỉ số, mốc đầu ≤09:30, mốc cuối ≥14:45, "
-                   "≥280 snapshot tổng. Đây chỉ là phép kiểm tra sơ bộ, không xác nhận "
-                   "mọi phút dữ liệu đều đầy đủ hoặc chính xác.")
-        st.info("Mục tiêu nghiên cứu: tối thiểu 5 phiên, ưu tiên 10 phiên. "
-                "Số bản ghi không đồng nghĩa với số phiên giao dịch.")
+        render_quality_hub(query, dates, mode)
         render_footer(mode)
         return
 
@@ -644,7 +633,11 @@ def dashboard():
     with left:
         chosen_date = st.selectbox("Ngày giao dịch", dates, key="ws_date")
     with right:
-        chosen_index = st.selectbox("Chỉ số", ["VNINDEX", "VN30"], key="ws_index")
+        if page == "comparison":
+            chosen_index = "VNINDEX"
+            st.caption("Đang ghép dữ liệu hai chỉ số, không cần chọn riêng một rổ.")
+        else:
+            chosen_index = st.selectbox("Chỉ số", ["VNINDEX", "VN30"], key="ws_index")
 
     try:
         df = query("""
@@ -695,6 +688,10 @@ def dashboard():
         render_history_or_indicators(df, last, chosen_index, chosen_date, page)
     elif page in ("stocks", "reports"):
         render_stocks_or_report(chosen_date, chosen_index, df, page)
+    elif page == "comparison":
+        render_comparison(query, chosen_date, mode)
+    elif page == "events":
+        render_event_validation(query, df, chosen_index, chosen_date, mode)
 
     st.caption(
         "Nghiên cứu học thuật, không phải khuyến nghị đầu tư. "
