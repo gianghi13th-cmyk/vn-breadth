@@ -407,7 +407,8 @@ Reply keyboard includes /chart VNINDEX | /chart VN30. Bot sends a PNG
 with two panels (% index vs reference, % stocks up), from the same
 read-only SQLite source-minute records as the web. The line is explicitly
 broken across gaps >5 minutes and across morning/afternoon sessions.
-/breadth and /alerts requests automatically receive the same chart after
+/market sends both index charts after its commentary. /breadth and
+/alerts requests automatically receive their requested index chart after
 their detailed explanatory text. Website's Telegram page has deep-linked
 chart cards. Each photo is sent only to the requesting private chat.
 PNG rendering uses Pillow, which must be available in the VPS venv.
