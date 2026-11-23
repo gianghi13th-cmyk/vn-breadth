@@ -72,7 +72,7 @@ Website vẫn dùng Streamlit, SQLite ở chế độ **chỉ đọc**, cùng co
 |---|---|---|
 | 1. Nhận định thị trường tự động | **Tổng quan** | Đối chiếu dấu biến động chỉ số với A−D, giải thích Breadth Ratio và Net Breadth, trích số liệu nguồn và nêu giới hạn. |
 | 2. Timeline cảnh báo lệch pha | **Diễn biến** | Vẽ tình trạng từng mốc, tách đợt khi đổi trạng thái, nguồn cách >5 phút hoặc qua nghỉ trưa; bảng và CSV. **Khoảng từ đầu đến cuối mốc không phải thời lượng tồn tại thực sự.** |
-| 3. Phân phối cổ phiếu | **Cổ phiếu** | Histogram % thay đổi, heatmap (tối đa 72 mã được quan sát), top giá trị giao dịch tích lũy, mua/bán ròng khối ngoại theo mã; chỉ tính tập có bản tin và trường hợp lệ. |
+| 3. Phân phối cổ phiếu | **Cổ phiếu** | Histogram % thay đổi, heatmap nhiều trang (tối đa 72 mã/trang, xem được tất cả mã có % hợp lệ đã lưu), top giá trị giao dịch tích lũy, mua/bán ròng khối ngoại theo mã; chỉ tính tập có bản tin và trường hợp lệ. |
 | 4. Trung tâm chất lượng | **Chất lượng** | Bảng ngày/chỉ số, đánh giá độ phủ sơ bộ, số khoảng nguồn cách >5 phút theo buổi, mốc nhận mới nhất, CSV. **Không khẳng định kết nối socket chỉ qua SQLite.** |
 | 5. So sánh VNINDEX–VN30 | **So sánh** | Lọc toàn phiên/sáng/chiều/khung giờ riêng; ghép **đúng phút có dữ liệu ở cả hai**; biểu đồ % thay đổi so tham chiếu và Breadth Ratio, bảng và CSV. Không nội suy phút thiếu. |
 | 6. Nhật ký & hậu kiểm | **Kiểm chứng** | Ghi đợt lệch pha, xem dữ liệu cùng ngày hoặc tối đa 10 ngày đang giữ, hậu kiểm điểm chỉ số tại mốc +10/+15/+30 phút (dung sai nguồn +5 phút), bảng và CSV. **Chỉ thống kê mô tả trong mẫu, không phải độ chính xác dự báo.** |
@@ -395,4 +395,25 @@ toàn bộ cổ phiếu HOSE.
 Liên kết cũ đến MA Participation chuyển sang trang phân tích lịch sử
 để người dùng không gặp trang trống. Chức năng cốt lõi không đòi hỏi
 có file lịch sử MA hoặc nguồn giá khác ngoài dữ liệu thu thập.
+
+### Bản đồ nhiệt cổ phiếu và tra cứu ngay tại chỗ
+
+Bản đồ nhiệt trang **Cổ phiếu** lấy đúng một bản tin stockInfo cuối cùng
+của từng mã đã nhận, theo ngày và nhóm danh sách (toàn bộ VNINDEX,
+VNINDEX ngoài VN30, hoặc VN30) đang chọn. Chỉ các mã có trường phần trăm
+biến động hợp lệ và mã chứng khoán an toàn mới xuất hiện trên bản đồ.
+Không suy luận rằng mã thiếu dữ liệu là không giao dịch.
+
+Các mã được sắp theo **giá trị tuyệt đối** của phần trăm biến động
+(giảm -6,98% đứng trước tăng +4,11%); không phải giá trị vốn hóa.
+Bản đồ hiển thị **72 mã mỗi trang** và có thể chọn mọi trang để duyệt
+đầy đủ tất cả mã hợp lệ trong mẫu, chứ không cắt mất các mã còn lại.
+Ô màu bằng nhau, không thể hiện tỷ trọng chỉ số.
+
+Phần danh sách chọn mã có khả năng tìm kiếm trong **toàn bộ mã có dữ liệu
+hợp lệ**, không chỉ trang đang xem. Nhấn **Hiện biểu đồ và phân tích**
+để xem ngay tại vị trí bấm: giá, thanh khoản, khối ngoại, biểu đồ mốc
+đã lưu và so sánh an toàn với VNINDEX/VN30 (truy vấn SQLite có tham số).
+Tra cứu bằng liên kết `?page=stocks&symbol=FPT` vẫn hoạt động độc lập.
+Không tự mở báo cáo của một mã ngẫu nhiên khi vừa vào trang.
 
