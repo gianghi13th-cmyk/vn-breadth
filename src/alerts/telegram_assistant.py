@@ -89,7 +89,7 @@ Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 m
 
 📉 <b>/chart VNINDEX</b> | <b>/chart VN30</b> — Biểu đồ ngay trong chat
 Xem 2 đường diễn biến: phần trăm biến động chỉ số và tỷ lệ mã tăng theo phút lưu được.
-Bấm /breadth hoặc /alerts cũng sẽ nhận kèm một biểu đồ nếu dữ liệu và thư viện vẽ có sẵn.
+Bấm /market sẽ nhận biểu đồ của cả hai chỉ số; /breadth và /alerts gửi kèm biểu đồ của chỉ số được chọn nếu dữ liệu có sẵn.
 
 📰 <b>/news</b> — Tin tức thị trường
 Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
@@ -704,13 +704,20 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         r"/start(?:@[A-Za-z0-9_]+)?\s+(chart|chart_vn30)",
                         command.strip(),re.IGNORECASE,
                     )
-                    code = (
-                        (match.group(1) or "VNINDEX").upper()
-                        if match else
-                        ("VN30" if deep_target.group(1).lower()=="chart_vn30"
-                         else "VNINDEX") if deep_target else None
+                    market_command = re.fullmatch(
+                        r"/market(?:@[A-Za-z0-9_]+)?",
+                        command.strip(), re.IGNORECASE,
                     )
-                    if code:
+                    if market_command:
+                        codes = ("VNINDEX","VN30")
+                    elif match:
+                        codes = ((match.group(1) or "VNINDEX").upper(),)
+                    elif deep_target:
+                        codes = ("VN30" if deep_target.group(1).lower()
+                                 == "chart_vn30" else "VNINDEX",)
+                    else:
+                        codes = ()
+                    for code in codes:
                         try:
                             send_chart(code,recipient=recipient)
                         except Exception as exc:
