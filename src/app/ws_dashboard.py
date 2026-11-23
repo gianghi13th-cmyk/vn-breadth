@@ -35,6 +35,7 @@ from src.app.ws_advanced_pages import (
     render_quality_hub, render_comparison, render_event_validation,
 )
 from src.analytics.ws_product_features import market_minutes, line_points
+from src.analytics.ws_realtime_status import source_freshness, source_age_label
 from src.analytics.ws_coverage_sql import DAILY_COVERAGE_SQL
 from src.app.ws_product_pages import (
     render_health_card, render_investigation, render_news_page,
@@ -206,6 +207,40 @@ def add_chart_playback(fig: go.Figure, x_values, y_values, max_frames: int = 26)
         )],
     )
     return fig
+
+
+def render_source_update_status(last, chosen_date, chosen_index):
+    """Show actual stored-source freshness, never fake a socket heartbeat."""
+    now = datetime.now(TZ)
+    result = source_freshness(last,now)
+    if result["source"] is None:
+        st.warning("Chưa xác định được giờ nguồn của dữ liệu gần nhất.")
+        return
+    if chosen_date != now.date().isoformat():
+        st.caption(
+            f"🗓 Đang xem phiên lịch sử {chosen_date} của {chosen_index}. "
+            f"Bản tin cuối trong mẫu: {result['source_label']}. "
+            "Không phải giá realtime của ngày hiện tại."
+        )
+        return
+    message = (
+        f"**{chosen_index} — {result['title']}** · "
+        f"Bản tin nguồn {result['source_label']} "
+        f"({source_age_label(result)}). "
+        + result["detail"]
+    )
+    if result["state"] == "fresh":
+        st.success(message)
+    elif result["state"] in ("stale","invalid","missing"):
+        st.warning(message)
+    else:
+        st.info(message)
+    st.caption(
+        "Luồng thiết kế: NEO WebSocket → bộ thu thập → SQLite (~10 giây/lần) "
+        "→ web tự làm mới (~30 giây/lần). Đây là độ mới của dữ liệu lưu, "
+        "không xác nhận WebSocket đang kết nối. "
+        "Kiểm tra tiến trình trên VPS: vn-breadth-ws.service."
+    )
 
 
 def render_overview(df: pd.DataFrame, last, chosen_date: str, chosen_index: str):
@@ -724,6 +759,7 @@ def dashboard():
         "Thống kê/biểu đồ nội phiên dùng cùng quy tắc với báo cáo PDF."
     )
     last = df.iloc[-1]
+    render_source_update_status(last, chosen_date, chosen_index)
 
     # Only one content branch is evaluated and rendered for each route.
     if page == "overview":
