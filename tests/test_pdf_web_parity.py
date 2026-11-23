@@ -77,6 +77,31 @@ class PDFWebParity(TestCase):
         self.assertIn("không phải",text.lower())
         self.assertIn("VN-Breadth",text)
 
+    def test_pdf_audit_distinguishes_raw_saved_rows_from_valid_source_minutes(self):
+        # Website has two index messages for 09:00 (same source-minute)
+        # and one noon repeat; the PDF must report 3 stored, 1 usable.
+        first=index(minute="09:00")
+        duplicate=dict(first,received_at="2026-11-23T09:00:12+07:00")
+        lunch=index(minute="12:10")
+        _,txt=self._report_and_text(
+            "brief",index_rows=[first,duplicate,lunch],
+        )
+        self.assertIn("1 phút nguồn hợp lệ từ 3 bản ghi đã lưu",txt)
+        # Audit trail compares the same source before/after filtering.
+        _,audit=self._report_and_text(
+            "quality",index_rows=[first,duplicate,lunch],
+        )
+        self.assertIn("3 bản ghi chỉ số đã lưu",audit)
+        self.assertIn("1 phút nguồn duy nhất",audit)
+        self.assertIn("2 bản ghi ngoài khung hoặc trùng phút",audit)
+
+    def test_dashboard_passes_raw_source_rows_to_pdf_before_minute_filter(self):
+        source=(Path(__file__).resolve().parents[1]
+                / "src/app/ws_dashboard.py").read_text(encoding="utf-8")
+        self.assertIn('raw_report_index_rows = df.to_dict("records")',source)
+        self.assertIn("raw_index_rows=raw_report_index_rows",source)
+        self.assertIn("index_rows=(raw_index_rows if raw_index_rows is not None",source)
+
     def test_ticker_pdf_uses_exact_web_stock_analysis_and_correct_index(self):
         _,text=self._report_and_text(
             "ticker",selected_symbol="FPT",stock_detail_rows=self.stock_rows,
