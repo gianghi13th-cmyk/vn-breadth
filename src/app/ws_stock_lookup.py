@@ -37,14 +37,14 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
     default=requested or (symbols[0] if symbols else "")
     field_key=f"vb_stock_lookup_{chosen_date}"
     last_link_key=f"vb_stock_requested_{chosen_date}"
-    if (requested and requested != st.session_state.get(last_link_key)
-            and st.session_state.get(field_key) != requested):
+    if field_key not in st.session_state:
+        st.session_state[field_key]=default
+    if requested and requested != st.session_state.get(last_link_key):
         st.session_state[field_key]=requested
         st.session_state[last_link_key]=requested
 
     st.text_input(
         "Mã muốn tra cứu",
-        value=default,
         key=field_key,
         max_chars=8,
         placeholder="Ví dụ: FPT",
