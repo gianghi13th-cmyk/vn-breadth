@@ -398,8 +398,11 @@ def _executive(story, sty, context):
         ("Net Breadth", _signed(net_breadth(a,d,n), 2, "%")),
     ])
     _breadth_bar(story, sty, a, d, n)
-    _callout(story, sty, "TÓM TẮT TRẠNG THÁI", reason,
+    insight = market_explanation(last, len(rows))
+    _callout(story, sty, "TRẠNG THÁI: " + insight["label"].upper(),
+             insight["statement"],
              accent=ORANGE if status == "lech_pha" else VIOLET)
+    story.append(_p(insight["evidence"], sty, "small"))
     if a is not None and d is not None:
         story.append(_p(
             f"Với {int(a)} mã tăng và {int(d)} mã giảm, chênh lệch A - D "
@@ -548,9 +551,13 @@ def _history(story, sty, context):
     adline = cumulative_ad_series(
         [dict(r, complete_session=True) for r in complete], max_sessions=10,
     )
-    if adline:
+    if len(adline) >= 2:
         _line_chart(story, sty, adline, "ad_line",
                     "A/D LINE TÍCH LŨY (CHỈ CÁC PHIÊN ĐỦ ĐỘ PHỦ)", VIOLET, date_axis=True)
+    elif len(adline) == 1:
+        _callout(story, sty, "CHƯA ĐỦ PHIÊN VẼ A/D LINE",
+                 "Mới có một phiên đạt độ phủ sơ bộ; ghi nhận giá trị tích lũy "
+                 "nhưng không tạo biểu đồ đường chỉ có một điểm.")
         story.append(_p(
             f"A/D Line hiện có {_signed(adline[-1]['ad_line'],0)} "
             f"sau {len(adline)} phiên đủ độ phủ trong cửa sổ lưu trữ. "
@@ -619,16 +626,16 @@ def _stocks(story, sty, context):
              _signed(v,2),
              _signed(_float(r.get("foreign_net_value"))/1e9,2)
              if _float(r.get("foreign_net_value")) is not None else "N/A")
-            for r,v in ranked[:7]],
-           [.16,.28,.25,.31], cap=7)
+            for r,v in ranked[:5]],
+           [.16,.28,.25,.31], cap=5)
     story.append(_p("Các cổ phiếu giảm mạnh nhất trong mẫu đã lưu", sty, "h"))
     _table(story, sty, ["Mã", "Giá gần nhất", "Biến động (%)", "NĐTNN ròng (tỷ đồng)"],
            [(r.get("symbol","N/A"),_fmt(r.get("close_price"),0),
              _signed(v,2),
              _signed(_float(r.get("foreign_net_value"))/1e9,2)
              if _float(r.get("foreign_net_value")) is not None else "N/A")
-            for r,v in sorted((pair for pair in usable if pair[1] < 0),key=lambda x:x[1])[:7]],
-           [.16,.28,.25,.31], cap=7)
+            for r,v in sorted((pair for pair in usable if pair[1] < 0),key=lambda x:x[1])[:5]],
+           [.16,.28,.25,.31], cap=5)
     story.append(_p(
         "Đây chỉ là quan sát cuối được nhận của từng mã, không phải bảng xếp hạng "
         "toàn thị trường. Mốc nhận stockInfo không đồng nghĩa với thời điểm khớp lệnh; "
@@ -998,59 +1005,53 @@ def _event_audit(story,sty,context):
 def _method(story, sty, context):
     rows, diag, last = context["rows"],context["diag"],context["last"]
     good, q_desc = _quality(rows, context["date"])
-    _section(story, sty, "06  /  AUDIT TRAIL & METHODOLOGY",
-             "Chất lượng dữ liệu & phương pháp",
-             "Bản báo cáo có thể kiểm tra ngược về dữ liệu lưu và nêu rõ giới hạn trước khi sử dụng kết luận.")
+    _section(story, sty, "11  /  AUDIT TRAIL & METHODOLOGY",
+             "Phương pháp, giới hạn & truy xuất",
+             "Kết luận chỉ dùng quan sát đã lưu. Các chương trước được tính cùng "
+             "bộ quy tắc với website, không thực hiện backtest dự báo.")
     _headline_cards(story, sty, [
         ("Snapshot chỉ số", str(len(rows))),
         ("Mốc đầu", str(rows[0].get("minute_bucket",""))[11:16] or "N/A"),
         ("Mốc cuối", str(last.get("minute_bucket",""))[11:16] or "N/A"),
-        ("Khoảng cách >5p", str(diag["large_gaps"])),
+        ("Gap nguồn >5p", str(diag["large_gaps"])),
     ])
-    _callout(story, sty, "ĐÁNH GIÁ ĐỘ PHỦ", q_desc,
-             accent=VIOLET if good else ORANGE)
-    story.append(_p(
-        "Số khoảng cách quan sát >5 phút chỉ tính trong cùng buổi sáng hoặc "
-        "buổi chiều, không tính khoảng nghỉ trưa; đây là chỉ báo sơ bộ về mức "
-        "đều của bản tin, không phải bằng chứng feed mất gói hay dữ liệu khớp lệnh thiếu.",
-        sty,"small",
-    ))
-    _table(story, sty, ["Trường kiểm toán", "Giá trị / nguyên tắc"],
+    _table(story, sty, ["Trường kiểm toán", "Nguồn / cách tính"],
            [
              ("Mốc nguồn cuối", last.get("source_ts") or "N/A"),
              ("Mốc máy nhận", last.get("received_at") or "N/A"),
-             ("Nguồn hệ thống", "VPBankS NEO Market Stream → Avro → SQLite"),
-             ("Breadth Ratio", "A / (A + D) × 100%; không tính mã đứng giá"),
-             ("A - D", "Số mã tăng - số mã giảm tại từng quan sát"),
-             ("Net Breadth", "(A - D) / (A + D + N) × 100%; N = đứng giá"),
-             ("A/D Line", "Lũy kế A - D trong tối đa 10 phiên đủ độ phủ"),
-             ("Kiểm tra đủ phiên", "≥140 snapshot/chỉ số; đầu ≤09:30, cuối ≥14:45"),
-           ], proportions=[.32,.68], cap=12)
-    story.append(_p("Đọc kết quả như thế nào?", sty, "h"))
+             ("Dòng thu thập", "VPBankS NEO Market Stream → Avro → SQLite"),
+             ("Breadth Ratio", "A / (A + D) × 100%; chỉ tính mã tăng và giảm"),
+             ("A−D / Net Breadth",
+              "A−D = A − D; Net Breadth = (A − D) / (A + D + N) × 100%"),
+             ("Lệch pha", "Dấu % thay đổi chỉ số ngược dấu A−D tại một mốc"),
+             ("Độ phủ sơ bộ", "≥140 snapshot/chỉ số; đầu ≤09:30; cuối ≥14:45"),
+           ], proportions=[.31,.69], cap=7)
+    story.append(_p("Quy tắc đọc kết quả", sty, "h"))
     story.append(_p(
-        "1. So chiều biến động chỉ số với A - D tại cùng một mốc để xem đồng thuận "
-        "hay lệch pha tức thời. Quy tắc này dựa trên dấu, không xét trọng số vốn hóa.",
-        sty,
-    ))
+        "1. Trạng thái thị trường là đối chiếu dấu chỉ số và độ rộng, "
+        "không khẳng định cổ phiếu nào tác động mạnh nhất theo vốn hóa.",
+        sty))
     story.append(_p(
-        "2. Đọc diễn biến Breadth Ratio và Net Breadth trong phiên để xem độ rộng "
-        "có cải thiện hay suy yếu trong mẫu quan sát. Không tự động suy diễn nguyên nhân.",
-        sty,
-    ))
+        "2. Timeline phân chia theo bản tin nguồn, tách sau gap >5 phút "
+        "và sau giờ nghỉ trưa. Độ trải bản tin không phải thời gian "
+        "tín hiệu thực sự tồn tại.",sty))
     story.append(_p(
-        "3. Chỉ phân tích 5 phiên nếu có ít nhất 5 ngày đạt tiêu chí độ phủ sơ bộ. "
-        "Hai điểm đầu/cuối không thay thế kiểm định thống kê, backtest hay mô hình dự báo.",
-        sty,
-    ))
-    _callout(story, sty, "GIỚI HẠN BẮT BUỘC",
-             "Quan sát cuối không mặc nhiên là giá đóng cửa chính thức; stockInfo có thể "
-             "chỉ mang thời điểm nhận của collector; thiếu mã không chứng minh mã không giao dịch; "
-             "độ phủ kỹ thuật không kiểm định mọi phút. Không phải khuyến nghị đầu tư.",
+        "3. So sánh VNINDEX–VN30 chỉ ghép phút có cả hai dữ liệu; "
+        "hậu kiểm chỉ tra cứu điểm đã quan sát sau tín hiệu, không nội suy.",
+        sty))
+    story.append(_p(
+        "4. Phân kỳ 5 phiên chỉ xem khi đủ phiên đạt proxy; kết quả hậu kiểm "
+        "trong mẫu không phải xác suất thắng hay khuyến nghị đầu tư.",sty))
+    _callout(story, sty, "GIỚI HẠN SỬ DỤNG",
+             "Snapshot cuối chưa chắc là giá đóng cửa chính thức. Mã thiếu bản tin "
+             "không đồng nghĩa mã không giao dịch. Proxy độ phủ chưa kiểm định mọi "
+             "phút và không xác nhận socket đang mở. Không phải khuyến nghị đầu tư.",
              accent=ORANGE)
 
 
 def build_premium_pdf_report(*, section, index_code, trading_date,
-                             index_rows, history_rows, stock_rows, membership=None):
+                             index_rows, history_rows, stock_rows, membership=None,
+                             compare_rows=None, event_rows=None):
     """Return branded PDF bytes for the full report or a selected section."""
     if section not in SUBTITLES:
         raise ValueError("Unknown report section")
@@ -1078,6 +1079,8 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         "rows":rows,"last":last,"date":trading_date,"history":history,
         "complete":complete,"stocks":stock_rows,"membership":membership or {},
         "diag":diag,
+        "compare_rows": list(compare_rows or []),
+        "event_rows": list(event_rows or []),
     }
     stream = BytesIO()
     doc = SimpleDocTemplate(
@@ -1093,11 +1096,21 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     if section in ("full", "overview"):
         steps.append(_executive)
     if section in ("full", "indicators"):
-        steps.extend((_intraday,_indicators))
+        steps.extend((_intraday, _indicators))
+    if section in ("full", "timeline"):
+        steps.append(_timeline)
     if section in ("full", "history"):
         steps.append(_history)
+    if section in ("full", "comparison"):
+        steps.append(_comparison)
     if section in ("full", "stocks"):
         steps.append(_stocks)
+    if section in ("full", "distribution"):
+        steps.append(_distribution)
+    if section in ("full", "events"):
+        steps.append(_event_audit)
+    if section in ("full", "quality"):
+        steps.append(_quality_deep)
     steps.append(_method)
     for i, step in enumerate(steps):
         if i:
