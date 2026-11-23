@@ -217,7 +217,7 @@ class TelegramWebIntegrationTests(TestCase):
         page=(root/"src/app/telegram_page.py").read_text(encoding="utf-8")
         self.assertIn('if page == "telegram":',app)
         self.assertIn("render_telegram_page()",app)
-        self.assertIn("render_telegram_teaser()",app)
+        self.assertIn("render_telegram_teaser(mode)",app)
         self.assertIn('("telegram", "Telegram")',theme)
         self.assertIn('st.link_button("🚀 Mở VN-Breadth Assistant',page)
         self.assertNotIn("VNBREADTH_TELEGRAM_TOKEN",page)
