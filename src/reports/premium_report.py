@@ -655,26 +655,26 @@ def _mini_histogram(story, sty, bins):
     labels = ["≤-3%", "-3→-1", "-1→0", "0%", "0→1", "1→3", "≥3%"]
     palette = [RED, RED, colors.HexColor("#D98DA1"), colors.HexColor("#A6A0AC"),
                colors.HexColor("#B894D5"), VIOLET, PURPLE]
-    drawing = Drawing(WIDTH, 178)
-    drawing.add(Rect(0, 0, WIDTH, 178, strokeColor=RULE, fillColor=WHITE))
-    drawing.add(Rect(0, 175, WIDTH, 3, strokeColor=None, fillColor=VIOLET))
-    drawing.add(String(12, 158, "PHÂN PHỐI % THAY ĐỔI CỦA CỔ PHIẾU ĐÃ NHẬN",
+    drawing = Drawing(WIDTH, 157)
+    drawing.add(Rect(0, 0, WIDTH, 157, strokeColor=RULE, fillColor=WHITE))
+    drawing.add(Rect(0, 154, WIDTH, 3, strokeColor=None, fillColor=VIOLET))
+    drawing.add(String(12, 139, "PHÂN PHỐI % THAY ĐỔI CỦA CỔ PHIẾU ĐÃ NHẬN",
                        fontName="VNBreadthBold", fontSize=9.2, fillColor=PURPLE))
     maximum = max([count for _,count in bins] + [1])
     start = 49
     plot_width = WIDTH-62
     step = plot_width/7
     for i, (_, count) in enumerate(bins):
-        bar_height = 104*count/maximum
+        bar_height = 87*count/maximum
         x = start+i*step+step*.19
         width = step*.62
         if count:
-            drawing.add(Rect(x, 34, width, bar_height, strokeColor=None,
+            drawing.add(Rect(x, 30, width, bar_height, strokeColor=None,
                              fillColor=palette[i]))
-        drawing.add(String(x+width/2, 37+bar_height, str(count),
+        drawing.add(String(x+width/2, 32+bar_height, str(count),
                            fontName="VNBreadthBold", fontSize=7,
                            fillColor=INK, textAnchor="middle"))
-        drawing.add(String(x+width/2, 17, labels[i],
+        drawing.add(String(x+width/2, 13, labels[i],
                            fontName="VNBreadth", fontSize=7,
                            fillColor=MUTED, textAnchor="middle"))
     story.extend([drawing, Spacer(1, 11)])
@@ -873,14 +873,14 @@ def _distribution(story,sty,context):
     else:
         story.append(_p("Không có trường % biến động hợp lệ để mô tả phân phối.",
                         sty,"small"))
-    money=stats["liquid"][:5]
+    money=stats["liquid"][:3]
     story.append(_p("Giá trị giao dịch tích lũy lớn nhất trong tập đã lưu",sty,"h"))
     _table(story,sty,["Mã","Giá trị (tỷ đồng)"],
            [(r.get("symbol","N/A"),_fmt(r["_value"]/1e9,2)) for r in money],
-           [.32,.68],cap=5)
+           [.32,.68],cap=3)
     story.append(_p("Mua/bán ròng NĐTNN theo trường NEO",sty,"h"))
-    buys=stats["foreign_positive"][:3]
-    sells=stats["foreign_negative"][:3]
+    buys=stats["foreign_positive"][:2]
+    sells=stats["foreign_negative"][:2]
     paired=[]
     for i in range(max(len(buys),len(sells))):
         buy=buys[i] if i<len(buys) else None
@@ -892,7 +892,7 @@ def _distribution(story,sty,context):
             _signed(sell["_foreign"]/1e9,2) if sell else "N/A",
         ))
     _table(story,sty,["Mua ròng","Tỷ đồng","Bán ròng","Tỷ đồng"],paired,
-           [.25,.25,.25,.25],cap=3)
+           [.25,.25,.25,.25],cap=2)
     story.append(_p(
         "Giá trị giao dịch của mã là trường tích lũy tại snapshot cuối nhận được, "
         "không phải tổng cộng các bản tin theo phút. Đơn vị tỷ đồng của "
