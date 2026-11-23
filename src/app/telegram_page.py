@@ -9,6 +9,7 @@ import os
 
 import streamlit as st
 
+from src.app.purple_theme import normalise_theme
 from src.alerts.telegram_web_bridge import (
     bot_deep_link, read_public_identity,
 )
@@ -18,7 +19,7 @@ def _identity():
     return read_public_identity(env=os.environ)
 
 
-def render_telegram_teaser():
+def render_telegram_teaser(mode="light"):
     """Small homepage bridge; remains informative without bot registration."""
     username, _ = _identity()
     with st.container(border=True):
@@ -40,7 +41,10 @@ def render_telegram_teaser():
                                use_container_width=True)
             else:
                 st.info("Chưa đăng ký liên kết bot trên web.")
-        st.markdown("[**Xem cách dùng và toàn bộ lệnh Telegram**](?page=telegram)")
+        st.markdown(
+            f"[**Xem cách dùng và toàn bộ lệnh Telegram**]"
+            f"(?page=telegram&theme={normalise_theme(mode)})"
+        )
 
 
 def render_telegram_page():
