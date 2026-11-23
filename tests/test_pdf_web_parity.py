@@ -90,6 +90,15 @@ class PDFWebParity(TestCase):
         self.assertIn("không phải",text.lower())
         self.assertNotIn("MA20 Participation",text)
 
+    def test_full_pdf_can_include_optional_single_stock_appendix(self):
+        blob,text=self._report_and_text(
+            "full",selected_symbol="FPT",stock_detail_rows=self.stock_rows,
+        )
+        self.assertIn("Một cổ phiếu trong bối cảnh thị trường",text)
+        self.assertIn("FPT có mức giá",text)
+        self.assertIn("Phương pháp, giới hạn",text)
+        self.assertGreater(len(blob),16000)
+
     def test_ticker_with_no_source_data_does_not_fabricate_price(self):
         _,text=self._report_and_text(
             "ticker",selected_symbol="FPT",stock_detail_rows=[]
