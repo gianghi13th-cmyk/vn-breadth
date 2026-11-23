@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import ipaddress
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -99,13 +100,20 @@ def public_dashboard_link(raw_url, page="overview"):
         hostname = (value.hostname or "").lower()
         if (value.scheme != "https" or not hostname or value.username or
                 value.password or value.port not in (None, 443) or
-                hostname in ("localhost",) or hostname.endswith(".local") or
-                hostname.startswith(("127.", "10.", "192.168.", "172.16."))):
+                hostname == "localhost" or hostname.endswith((".local", ".internal"))):
             return None
+        try:
+            if not ipaddress.ip_address(hostname).is_global:
+                return None
+        except ValueError:
+            pass
         if page not in ("overview", "market", "news", "events", "quality"):
             return None
-        query = dict(parse_qsl(value.query, keep_blank_values=False))
-        query["page"] = page
+        provided = dict(parse_qsl(value.query, keep_blank_values=False))
+        # Never copy arbitrary query parameters from an operator's configured URL.
+        query = {"page": page}
+        if provided.get("theme") in ("light", "dark"):
+            query["theme"] = provided["theme"]
         return urlunparse((value.scheme, value.netloc, value.path, "",
                            urlencode(query), ""))
     except ValueError:
