@@ -349,7 +349,13 @@ def compare_at_shared_minutes(rows, start_time, end_time):
     if start_time > end_time:
         raise ValueError("Invalid time range")
     mapping = {}
-    for dt, row in _sorted_points(rows):
+    # Here the key includes index_code: the same minute has TWO series.
+    # _sorted_points() intentionally de-duplicates by minute for single-index
+    # analyses and must not be used for this two-index join.
+    for row in rows:
+        dt = _row_stamp(row)
+        if dt is None or _session(dt) is None:
+            continue
         if not start_time <= dt.timetz().replace(tzinfo=None) <= end_time:
             continue
         code = str(row.get("index_code") or "")
