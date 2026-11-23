@@ -264,3 +264,44 @@ responding, check the **Telegram Assistant** journal (not just timer status):
 
 Never claim functionality is validated on the live VPS until these
 operator-side checks have passed.
+
+## 8. Telegram VNINDEX/VN30 paired menu and public rollout gate
+
+The Telegram native ReplyKeyboardMarkup now places two equal columns of
+explicit index commands in the first two rows:
+
+    /breadth VNINDEX  |  /breadth VN30
+    /alerts VNINDEX   |  /alerts VN30
+    /market           |  /compare
+    /news             |  /quality
+    /status           |  /website
+    /help             |  /start
+
+These are real slash commands, with matching command parser routes.
+Original /breadth and /alerts still default to VNINDEX for backwards
+compatibility but are no longer ambiguous keyboard labels. The /start and
+/help text shows both explicit index variants.
+
+**Public launch readiness: not yet.** The bot's public username and website
+t.me deep links allow others to locate it, but the interactive service's
+authorized_message requires both a private chat ID and sender ID to
+match VNBREADTH_TELEGRAM_CHAT_ID. The send handler always targets that
+same configured private chat ID. Unknown users receive no replies, and the
+existing push notifier targets only the operator account. Do not claim this
+is a public multi-user market bot, even if the website has public links.
+
+Before enabling responses to arbitrary visitors, a separate reviewed
+implementation must include: per-user private-chat routing (without
+exposing existing admin conversation), opt-in/opt-out notification
+subscriptions, per-user rate limits and bounded resource consumption,
+abuse controls and privacy/data retention; allowlist of commands;
+telemetry without leaking tokens or personal chat IDs; error handling and
+safe multi-user Telegram offset storage. Verify the VPBankS NEO data
+redistribution/license terms before offering raw or derived observations
+to the public. Test on VPS with multiple real Telegram accounts. Never
+simply remove authorization protection or send a stranger's
+message to the configured admin chat.
+
+Deployment after merge: git pull, run all offline tests, restart
+vn-breadth-telegram-assistant.service, then send /start anew to
+replace/refresh the keyboard. No change to the original notifier timer.
