@@ -234,8 +234,8 @@ def _chart_time_positions(rows, x0, x1, *, date_axis=False):
 
 
 def _draw_source_line(graph, rows, coords, positions, stamps,
-                      *, y0, y1, vmin, vmax, color):
-    """Split polylines across lunch, gaps >5 minutes and missing values."""
+                      *, y0, y1, vmin, vmax, color, max_gap_minutes=5):
+    """Split polylines across lunch, source gaps and missing values."""
     run = []
     last_i = None
 
@@ -250,7 +250,7 @@ def _draw_source_line(graph, rows, coords, positions, stamps,
         broken = last_i is not None and i != last_i + 1
         if stamps is not None and last_i is not None:
             step = (stamps[i]-stamps[last_i]).total_seconds()/60
-            broken = broken or step > 5 or _session(stamps[i]) != _session(stamps[last_i])
+            broken = broken or step > max_gap_minutes or _session(stamps[i]) != _session(stamps[last_i])
         if broken:
             flush()
             run = []
@@ -259,7 +259,8 @@ def _draw_source_line(graph, rows, coords, positions, stamps,
     flush()
 
 
-def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
+def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False,
+                max_gap_minutes=5):
     w, h = WIDTH, 183
     drawing = Drawing(w, h)
     drawing.add(Rect(0, 0, w, h, fillColor=WHITE, strokeColor=RULE, strokeWidth=.8))
@@ -289,7 +290,8 @@ def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
                            fontName="VNBreadth", fontSize=7, fillColor=MUTED))
     xpositions, stamps = _chart_time_positions(rows, x0, x1, date_axis=date_axis)
     _draw_source_line(drawing, rows, coords, xpositions, stamps,
-                      y0=y0, y1=y1, vmin=vmin, vmax=vmax, color=color)
+                      y0=y0, y1=y1, vmin=vmin, vmax=vmax, color=color,
+                      max_gap_minutes=max_gap_minutes)
     for index, value in (coords[0], coords[-1]):
         x = xpositions[index]
         y = y0 + (y1-y0) * (value-vmin) / (vmax-vmin)
