@@ -265,8 +265,9 @@ and a formula glossary. /compare clarifies index breadth differences.
 RSS adds three original publisher feeds (CafeF, VnEconomy, BNEWS/TTXVN)
 alongside VnExpress and Vietstock; items remain source-attributed links.
 
-Telegram also supports /chart VNINDEX and /chart VN30; /breadth and
-/alerts try to send the chart automatically. PNGs are generated from
+Telegram also supports /chart VNINDEX and /chart VN30; /market sends
+charts for both indices, and /breadth and /alerts send the chart for
+the requested index automatically. PNGs are generated from
 persisted minute records with Pillow, using no external chart host or
 invented interpolation. If chart rendering is unavailable, text remains
 usable and server logs identify the missing dependency.
