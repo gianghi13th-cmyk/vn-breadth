@@ -21,6 +21,7 @@ from src.analytics.ws_deep_analysis import (
     stock_distribution, timeline_segments,
 )
 from src.analytics.ws_breadth_analysis import session_is_well_covered
+from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 PURPLE = "#7E47A8"
@@ -271,14 +272,7 @@ def render_quality_hub(query, chosen_dates, mode="light"):
     st.caption("Trạng thái này được suy ra từ SQLite chỉ đọc, KHÔNG phải kết nối trực tiếp "
                "đến tiến trình collector. Chỉ hệ thống vận hành VPS mới xác nhận được socket đang mở.")
     try:
-        daily = query("""
-            SELECT trading_date, index_code, COUNT(*) AS snapshots,
-                   MIN(minute_bucket) AS first_minute, MAX(minute_bucket) AS last_minute,
-                   MAX(received_at) AS last_received
-            FROM ws_index_snapshots
-            GROUP BY trading_date,index_code
-            ORDER BY trading_date DESC,index_code
-        """)
+        daily = query(PER_INDEX_COVERAGE_SQL)
     except sqlite3.Error as exc:
         st.error(f"Không thể truy vấn thống kê độ phủ: {exc}")
         return
@@ -288,7 +282,11 @@ def render_quality_hub(query, chosen_dates, mode="light"):
     c1,c2,c3 = st.columns(3)
     total_days=int(daily["trading_date"].nunique())
     both_days=int((daily.groupby("trading_date")["index_code"].nunique()==2).sum())
-    good = daily.apply(lambda r: session_is_well_covered(r.to_dict()), axis=1)
+    good = daily.apply(lambda r: session_is_well_covered({
+        "snapshot_count": r["snapshots"],
+        "first_minute": r["first_minute"],
+        "last_minute": r["last_minute"],
+    }), axis=1)
     daily=daily.assign(covered=good)
     dual_good=daily.groupby("trading_date")["covered"].agg(["sum","count"])
     fully=int(((dual_good["sum"]==2)&(dual_good["count"]==2)).sum())
@@ -300,7 +298,8 @@ def render_quality_hub(query, chosen_dates, mode="light"):
     ),axis=1)
     st.dataframe(daily.rename(columns={
         "trading_date":"Ngày","index_code":"Chỉ số",
-        "snapshots":"Số snapshot","first_minute":"Nguồn đầu",
+        "snapshots":"Phút trong phiên","stored_rows":"Bản ghi lưu",
+        "first_minute":"Nguồn đầu",
         "last_minute":"Nguồn cuối","last_received":"Lần máy nhận cuối",
         "label":"Đánh giá sơ bộ"
     }).drop(columns=["covered"]),hide_index=True,width="stretch")
@@ -311,7 +310,7 @@ def render_quality_hub(query, chosen_dates, mode="light"):
                               name=code,marker_color=color))
     _layout(plot,mode,height=305)
     plot.update_layout(barmode="group")
-    plot.update_yaxes(title="Số snapshot theo ngày và chỉ số")
+    plot.update_yaxes(title="Số phút hợp lệ theo ngày và chỉ số")
     st.plotly_chart(plot,use_container_width=True)
     selected=st.selectbox("Kiểm tra chi tiết ngày",chosen_dates,key="quality_day")
     try:
@@ -331,7 +330,9 @@ def render_quality_hub(query, chosen_dates, mode="light"):
         quality=quality_by_index(detail.to_dict("records"),selected)
         st.subheader("Phân tích độ phủ và khoảng trống nội phiên")
         st.dataframe(pd.DataFrame([{
-            "Chỉ số":q["index_code"],"Số phút có bản ghi":q["snapshots"],
+            "Chỉ số":q["index_code"],"Bản ghi lưu":q["stored_rows"],
+            "Phút nguồn hợp lệ":q["snapshots"],
+            "Ngoài khung/trùng":q["excluded_rows"],
             "Mốc đầu":q["first"].strftime("%H:%M") if q["first"] else "N/A",
             "Mốc cuối":q["last"].strftime("%H:%M") if q["last"] else "N/A",
             "Khoảng nguồn cách >5 phút":q["gap_count"],
@@ -360,7 +361,7 @@ def render_quality_hub(query, chosen_dates, mode="light"):
                     "collector mất kết nối chỉ vì bản tin đã cũ.")
     except (ValueError,TypeError):
         st.warning("Không phân tích được mốc thời gian máy nhận gần nhất.")
-    st.caption("Proxy độ phủ theo từng chỉ số: ≥140 snapshot, mốc đầu ≤09:30, "
+    st.caption("Proxy độ phủ theo từng chỉ số: ≥140 phút nguồn hợp lệ, mốc đầu ≤09:30, "
                "mốc cuối ≥14:45. Không phải chứng nhận đủ tất cả phút; "
                "đánh giá khoảng cách >5 phút chỉ trong cùng buổi, bỏ nghỉ trưa.")
     st.download_button("Xuất bảng chất lượng CSV",
