@@ -27,6 +27,8 @@ LINK_TARGETS = {
     "breadth_vn30": "breadth_vn30",
     "alerts": "alerts",
     "alerts_vn30": "alerts_vn30",
+    "chart": "chart",
+    "chart_vn30": "chart_vn30",
     "news": "news",
     "compare": "compare",
     "quality": "quality",
