@@ -69,6 +69,14 @@ class StockLookupTests(TestCase):
         self.assertIn("Chưa có bản tin",stock_story("FPT",[obs],
                                             [index("09:55:00")],"VNINDEX")["comparison"])
 
+    def test_mixed_index_rows_never_mislabel_vn30_as_vnindex(self):
+        observation=stock("10:05",recv="10:05:05")
+        data=[index("10:05",change=.9,code="VN30")]
+        self.assertEqual(matching_index(observation,data,"VNINDEX"),(None,None))
+        result=stock_story("FPT",[observation],data,"VNINDEX")
+        self.assertIn("Chưa có bản tin VNINDEX",result["comparison"])
+        self.assertNotIn("0,90%",result["comparison"])
+
     def test_no_stock_obs_means_no_fabricated_values(self):
         result=stock_story("VCB",[],[index("10:05")],"VNINDEX")
         self.assertFalse(result["available"])
