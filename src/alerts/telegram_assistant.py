@@ -251,18 +251,18 @@ def market_message(reader, now):
         story = market_story(rows,code)
         parts.append(
             f"{code}: {_number(row.get('index_value'))} điểm | "
-            f"{_number(row.get('index_percent_change'), signed=True)}%\\n"
-            f"Mã tăng/giảm/đứng: {a}/{d}/{flat}\\n"
+            f"{_number(row.get('index_percent_change'), signed=True)}%\n"
+            f"Mã tăng/giảm/đứng: {a}/{d}/{flat}\n"
             f"Breadth: {_number(health['last_breadth'],1)}% | "
-            f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\\n"
-            f"Trạng thái: {STATE_NAMES[health['last_state']]}\\n"
-            + _source_line(date, row, rows, raw_count, now) + "\\n"
-            + "NHẬN ĐỊNH: " + story["meaning"] + "\\n"
+            f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\n"
+            f"Trạng thái: {STATE_NAMES[health['last_state']]}\n"
+            + _source_line(date, row, rows, raw_count, now) + "\n"
+            + "NHẬN ĐỊNH: " + story["meaning"] + "\n"
             + "DIỄN BIẾN: " + story["session"]
         )
     parts.append("Lưu ý: điểm số và phân tích chỉ dựa trên bản tin NEO đã lưu, có thể trễ. "
                  "Đồng thuận hoặc lệch pha không phải tín hiệu mua/bán.")
-    return "\\n\\n".join(parts)
+    return "\n\n".join(parts)
 
 
 def breadth_message(reader, now, code="VNINDEX"):
@@ -273,20 +273,20 @@ def breadth_message(reader, now, code="VNINDEX"):
     health = market_health(rows)
     story = market_story(rows,code)
     return (
-        f"VN-Breadth | {code} · Độ rộng thị trường\\n"
-        f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\\n"
-        f"Breadth Ratio: {_number(health['last_breadth'],1)}%\\n"
-        f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)} mã\\n"
+        f"VN-Breadth | {code} · Độ rộng thị trường\n"
+        f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\n"
+        f"Breadth Ratio: {_number(health['last_breadth'],1)}%\n"
+        f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)} mã\n"
         f"Trung bình Breadth trong các mốc có dữ liệu: "
-        f"{_number(health['mean_breadth'],1)}%\\n"
-        f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\\n"
-        f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\\n"
-        f"{_source_line(date,row,rows,raw_count,now)}\\n\\n"
-        "1. ĐỌC NHANH BẢN TIN\\n" + story["snapshot"] + "\\n\\n"
-        "2. HIỂU DIỄN BIẾN\\n" + story["meaning"] + "\\n\\n"
-        "3. NHÌN LẠI PHIÊN\\n" + story["session"] + "\\n\\n"
-        "4. LỆCH PHA ĐÁNG CHÚ Ý\\n" + story["episodes"] + "\\n\\n"
-        "5. CẦN XEM THÊM\\n" + story["watch"] + "\\n"
+        f"{_number(health['mean_breadth'],1)}%\n"
+        f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\n"
+        f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\n"
+        f"{_source_line(date,row,rows,raw_count,now)}\n\n"
+        "1. ĐỌC NHANH BẢN TIN\n" + story["snapshot"] + "\n\n"
+        "2. HIỂU DIỄN BIẾN\n" + story["meaning"] + "\n\n"
+        "3. NHÌN LẠI PHIÊN\n" + story["session"] + "\n\n"
+        "4. LỆCH PHA ĐÁNG CHÚ Ý\n" + story["episodes"] + "\n\n"
+        "5. CẦN XEM THÊM\n" + story["watch"] + "\n"
         "Số mốc không phải số phút liên tục; đây là thống kê mô tả, không dự báo."
     )
 
@@ -297,7 +297,7 @@ def alerts_message(reader, now, code="VNINDEX"):
         return _data_unavailable(code)
     episodes = [e for e in timeline_segments(rows)
                 if e["state"] in DIVERGENT and e["points"] >= 2]
-    header = f"VN-Breadth | {code} · Nhật ký lệch pha ({date})\\n"
+    header = f"VN-Breadth | {code} · Nhật ký lệch pha ({date})\n"
     if not episodes:
         details = "Không tìm thấy đợt lệch pha từ 2 mốc liên tiếp trong mẫu đã lưu."
     else:
@@ -308,15 +308,15 @@ def alerts_message(reader, now, code="VNINDEX"):
                 f"{e['label']} · {e['points']} mốc · "
                 f"độ trải {e['span_minutes']:g} phút"
             )
-        details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\\n" + "\\n".join(parts)
+        details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
     story=market_story(rows,code)
     return (
-        header + details + "\\n"
-        + _source_line(date, rows[-1], rows, raw_count, now) + "\\n\\n"
-        + "NHẬN ĐỊNH THỊ TRƯỜNG\\n" + story["meaning"] + "\\n\\n"
-        + "TỔNG HỢP TRONG PHIÊN\\n" + story["session"] + "\\n\\n"
-        + "GIẢI THÍCH CÁC ĐỢT LỆCH PHA\\n" + story["episodes"] + "\\n\\n"
-        + "NHÀ ĐẦU TƯ NÊN KIỂM TRA THÊM\\n" + story["watch"] + "\\n"
+        header + details + "\n"
+        + _source_line(date, rows[-1], rows, raw_count, now) + "\n\n"
+        + "NHẬN ĐỊNH THỊ TRƯỜNG\n" + story["meaning"] + "\n\n"
+        + "TỔNG HỢP TRONG PHIÊN\n" + story["session"] + "\n\n"
+        + "GIẢI THÍCH CÁC ĐỢT LỆCH PHA\n" + story["episodes"] + "\n\n"
+        + "NHÀ ĐẦU TƯ NÊN KIỂM TRA THÊM\n" + story["watch"] + "\n"
         "Nhật ký tín hiệu, không phải lịch sử thông báo đã gửi. "
         "Độ trải giữa hai mốc không chứng minh tín hiệu kéo dài liên tục."
     )
@@ -588,7 +588,7 @@ class OffsetStore:
 
 def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                    cache, now=None, first_started_at=None, public_mode=False,
-                   limiter=None):
+                   limiter=None, send_chart=None):
     """Acknowledge only processed updates; public replies go to their own chat.
 
     Public sender validation is separate from legacy authorized_message so
@@ -636,6 +636,21 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 break
             if delivered is True:
                 count += 1
+                # Best-effort chart is additional to the substantive text.
+                # Failed photo uploads never erase a successful text response.
+                if send_chart is not None:
+                    match = re.fullmatch(
+                        r"/(?:breadth|alerts|chart)(?:@[A-Za-z0-9_]+)?"
+                        r"(?:\\s+(VNINDEX|VN30))?",
+                        command.strip(),re.IGNORECASE,
+                    )
+                    if match:
+                        code = (match.group(1) or "VNINDEX").upper()
+                        try:
+                            send_chart(code,recipient=recipient)
+                        except Exception as exc:
+                            LOG.warning("Telegram chart tạm lỗi: %s",
+                                        type(exc).__name__)
             # Permanent 400/403 response => acknowledge and continue to others.
         cursor.save(update_id)
     return count
@@ -669,6 +684,21 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                 raise ValueError("Missing recipient in public mode")
             return send_assistant_message(token, recipient, message)
         return send_assistant_message(token, chat_id, message)
+
+    def send_chart(code, *, recipient):
+        # Public chats MUST use exactly the authenticated sender's chat ID.
+        target = recipient if is_public else chat_id
+        date, rows, raw_count = reader(code,datetime.now(TZ))
+        if not rows:
+            return None
+        try:
+            png = render_market_png(rows,code)
+        except ImportError:
+            LOG.warning("Không có Pillow để vẽ biểu đồ Telegram.")
+            return None
+        if png is not None:
+            return send_market_photo(token,target,code,png)
+        return None
 
     try:
         try:
@@ -722,6 +752,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                     send=send, reader=reader, cache=cache,
                     first_started_at=started_at if initial else None,
                     public_mode=is_public, limiter=limiter,
+                    send_chart=send_chart,
                 )
                 # Never log message text, chat ID or credentials.
                 if processed:
