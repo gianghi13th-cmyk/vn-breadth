@@ -1,20 +1,15 @@
 """Focused, read-only product screens. All financial evidence is source-derived."""
 from __future__ import annotations
 
-import os
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from src.analytics.history_input import read_daily_price_csv
 from src.analytics.ws_product_features import (
-    investigate_events, ma_participation, market_health,
+    investigate_events, market_health,
 )
 from src.news.rss_context import contextual_headlines, fetch_headlines
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -135,39 +130,3 @@ def render_news_page():
         st.divider()
     st.caption("VN-Breadth không xác nhận độ đúng của tin, không xếp hạng tác động "
                "và không suy luận quan hệ nhân quả giữa tin và giá.")
-
-
-def render_ma_participation(selected_date):
-    st.subheader("MA Participation · Độ rộng theo đường trung bình")
-    st.caption("Chỉ tính khi có dữ liệu giá đóng cửa lịch sử thực, đủ 20/50/200 "
-               "phiên riêng biệt cho từng mã. Không giả định thành phần VNINDEX/VN30.")
-    source = os.environ.get("VNBREADTH_HISTORY_CSV", str(ROOT / "data" / "history_prices.csv"))
-    prices, error = read_daily_price_csv(source)
-    if error:
-        st.info(error)
-        st.code("trading_date,symbol,close_price,sector\n"
-                "2026-11-20,FPT,<giá đóng cửa thực>,<ngành thực>", language="text")
-        st.caption("Mẫu trên là định dạng cột, KHÔNG phải dữ liệu giá. "
-                   "Cần nạp CSV từ nguồn dữ liệu được phép sử dụng.")
-        return
-    stats = ma_participation(prices, as_of=selected_date)
-    a, b, c = st.columns(3)
-    for widget, w in zip((a, b, c), (20, 50, 200)):
-        value = stats["windows"][w]
-        widget.metric(f"Cổ phiếu trên MA{w}",
-                      f"{value['percentage']:.1f}%" if value["percentage"] is not None else "N/A",
-                      help=f"Đủ {w} phiên: {value['eligible']} mã; thiếu: {value['missing']}")
-    if not stats["stocks"]:
-        st.warning("Không có quan sát lịch sử hợp lệ đến ngày đã chọn.")
-        return
-    summary = []
-    for symbol, rows in stats["sector_participation"].items():
-        summary.append({"Ngành": symbol,
-                        "Số mã đủ MA20": rows["eligible"],
-                        "% trên MA20": rows["percentage"]})
-    if summary:
-        st.subheader("Phân ngành từ CSV")
-        st.dataframe(pd.DataFrame(summary), hide_index=True, width="stretch")
-    st.subheader("Chi tiết theo mã")
-    st.dataframe(pd.DataFrame(stats["stocks"]), hide_index=True, width="stretch")
-    st.caption(stats["caveat"])
