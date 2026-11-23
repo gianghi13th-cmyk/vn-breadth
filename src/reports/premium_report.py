@@ -1037,7 +1037,7 @@ def _pdf_stock_heatmap(story, sty, stock_items):
     width = WIDTH / columns
     height = 39
     lines = (len(top) + columns - 1) // columns
-    canvas_height = height * lines + 12
+    canvas_height = height * lines + 28
     picture = Drawing(WIDTH, canvas_height)
     picture.add(String(
         0, canvas_height - 9, "BẢN ĐỒ BIẾN ĐỘNG: CÁC MÃ NỔI BẬT TRONG MẪU",
@@ -1313,7 +1313,8 @@ def _method(story, sty, context):
 
 def build_premium_pdf_report(*, section, index_code, trading_date,
                              index_rows, history_rows, stock_rows, membership=None,
-                             compare_rows=None, event_rows=None):
+                             compare_rows=None, event_rows=None,
+                             selected_symbol=None, stock_detail_rows=None):
     """Return branded PDF bytes for the full report or a selected section."""
     if section not in SUBTITLES:
         raise ValueError("Unknown report section")
@@ -1321,8 +1322,18 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         raise ValueError("Unsupported index")
     if not index_rows:
         raise ValueError("Chưa có quan sát chỉ số để lập báo cáo")
+    if selected_symbol is not None and clean_stock_symbol(selected_symbol) != selected_symbol:
+        raise ValueError("Invalid selected stock symbol")
     _fonts()
-    stored_rows = _observations(index_rows)
+    # Match exactly the day and index chosen by the website, even if a caller
+    # accidentally supplies mixed-index records. Legacy callers without an
+    # index_code/trading_date field still work.
+    eligible_rows = [
+        r for r in index_rows
+        if r.get("index_code", index_code) == index_code
+        and str(r.get("trading_date") or str(r.get("minute_bucket",""))[:10]) == trading_date
+    ]
+    stored_rows = _observations(eligible_rows)
     rows = _analysis_observations(stored_rows)
     if not rows:
         raise ValueError("Không có phút quan sát hợp lệ trong khung phiên để lập báo cáo")
@@ -1349,6 +1360,14 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         "excluded_count":len(stored_rows)-len(rows),
         "compare_rows": list(compare_rows or []),
         "event_rows": list(event_rows or []),
+        "selected_symbol": selected_symbol,
+        "stock_detail_rows": [
+            row for row in (stock_detail_rows or [])
+            if (selected_symbol is not None
+                and row.get("symbol") == selected_symbol
+                and str(row.get("observed_date") or
+                        str(row.get("minute_bucket",""))[:10]) == trading_date)
+        ],
     }
     stream = BytesIO()
     doc = SimpleDocTemplate(
@@ -1361,6 +1380,8 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     sty = _styles()
     story = [Spacer(1, 1), PageBreak()]
     steps = []
+    if section == "brief":
+        steps.append(_quick_brief)
     if section in ("full", "overview"):
         steps.append(_executive)
     if section in ("full", "indicators"):
@@ -1375,11 +1396,14 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         steps.append(_stocks)
     if section in ("full", "distribution"):
         steps.append(_distribution)
+    if section == "ticker" or (section == "full" and selected_symbol):
+        steps.append(_ticker_detail)
     if section in ("full", "events"):
         steps.append(_event_audit)
     if section in ("full", "quality"):
         steps.append(_quality_deep)
-    steps.append(_method)
+    if section != "brief":
+        steps.append(_method)
     for i, step in enumerate(steps):
         if i:
             story.append(PageBreak())
