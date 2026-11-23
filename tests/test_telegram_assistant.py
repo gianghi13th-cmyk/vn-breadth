@@ -18,7 +18,7 @@ from src.alerts.telegram_assistant import (
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 NOW = datetime(2026, 11, 23, 18, 50, tzinfo=TZ)
-CHAT = "8894458010"
+CHAT = "7890123456"
 FAKE_TOKEN = "123456:abcdefghijklmnopqrstuvwxyz"
 
 
