@@ -321,9 +321,11 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
     """Acknowledge each processed update; send only to the allowed private user."""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     count = 0
-    for update in sorted(updates, key=lambda u: u.get("update_id", -1)):
-        update_id = update.get("update_id")
-        if type(update_id) is not int or update_id <= cursor.get():
+    valid_updates = (u for u in updates
+                     if isinstance(u, dict) and type(u.get("update_id")) is int)
+    for update in sorted(valid_updates, key=lambda u: u["update_id"]):
+        update_id = update["update_id"]
+        if update_id <= cursor.get():
             continue
         msg = update.get("message") or {}
         # Fresh deployments drop old /start and /hello messages rather than
@@ -333,7 +335,13 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                   and msg["date"] < first_started_at - 120)
         command = None if is_old else authorized_message(update, allowed_chat_id)
         if command is not None:
-            response = command_response(command, reader, cache, now)
+            try:
+                response = command_response(command, reader, cache, now)
+            except Exception as exc:
+                LOG.warning("Không xử lý được lệnh do dữ liệu: %s",
+                            type(exc).__name__)
+                response = ("VN-Breadth chưa truy vấn được dữ liệu lúc này. "
+                            "Bạn thử lại sau nhé; không có số liệu nào được ước đoán.")
             if not send(response):
                 # Keep cursor unchanged so a failed send can be retried.
                 break
