@@ -1015,6 +1015,62 @@ def _comparison(story,sty,context):
         sty,"small"))
 
 
+
+def _pdf_stock_heatmap(story, sty, stock_items):
+    """Compact, labeled view matching web's equal-size, unweighted heatmap."""
+    observed = [
+        r for r in stock_items if r.get("_change") is not None
+        and clean_stock_symbol(str(r.get("symbol") or "")) is not None
+    ]
+    observed.sort(
+        key=lambda r: (abs(r["_change"]), str(r.get("symbol",""))),
+        reverse=True,
+    )
+    top = observed[:24]
+    if not top:
+        story.append(_p(
+            "Không có % biến động hợp lệ để dựng bản đồ các mã đã lưu.",
+            sty, "small",
+        ))
+        return
+    columns = 8
+    width = WIDTH / columns
+    height = 39
+    lines = (len(top) + columns - 1) // columns
+    canvas_height = height * lines + 12
+    picture = Drawing(WIDTH, canvas_height)
+    picture.add(String(
+        0, canvas_height - 9, "BẢN ĐỒ BIẾN ĐỘNG: CÁC MÃ NỔI BẬT TRONG MẪU",
+        fontName="VNBreadthBold", fontSize=8.5, fillColor=PURPLE,
+    ))
+    for i, row in enumerate(top):
+        x = (i % columns) * width
+        y = canvas_height - 18 - ((i // columns) + 1) * height
+        change = row["_change"]
+        shade = VIOLET if change > 0 else RED if change < 0 else MUTED
+        picture.add(Rect(
+            x + 1, y + 2, width - 3, height - 4,
+            fillColor=shade, strokeColor=WHITE, strokeWidth=.5,
+        ))
+        picture.add(String(
+            x + width / 2, y + 23, row["symbol"],
+            fontName="VNBreadthBold", fontSize=7.5,
+            fillColor=WHITE, textAnchor="middle",
+        ))
+        picture.add(String(
+            x + width / 2, y + 8, _signed(change, 1, "%"),
+            fontName="VNBreadth", fontSize=7.1,
+            fillColor=WHITE, textAnchor="middle",
+        ))
+    story.extend([picture, Spacer(1, 6)])
+    story.append(_p(
+        "Ô màu bằng nhau; chọn tối đa 24 mã có biến động tuyệt đối "
+        "lớn trong tập đã lưu. Màu tím: mã tăng; đỏ: mã giảm. "
+        "Không phản ánh vốn hóa, tỷ trọng hay toàn bộ cổ phiếu HOSE.",
+        sty, "small",
+    ))
+
+
 def _distribution(story,sty,context):
     stats=stock_distribution(context["stocks"])
     _section(story,sty,"08  /  STOCK DISTRIBUTION",
@@ -1034,6 +1090,27 @@ def _distribution(story,sty,context):
         ("Trung vị % đổi",_signed(stats["median"],2,"%")),
     ])
     _mini_histogram(story,sty,stats["bins"])
+    _pdf_stock_heatmap(story,sty,stats["items"])
+    # Same observed-sample highlights as the Streamlit Stocks page.
+    leaders = (
+        ("Tăng mạnh nhất", stats["gainers"]),
+        ("Giảm mạnh nhất", stats["losers"]),
+    )
+    for name, items in leaders:
+        if items:
+            item = items[0]
+            story.append(_p(
+                f"{name} trong mẫu: {item['symbol']} "
+                f"({_signed(item['_change'],2,'%')} so tham chiếu).",
+                sty, "small",
+            ))
+    if stats["liquid"]:
+        leader = stats["liquid"][0]
+        story.append(_p(
+            f"Giá trị giao dịch lũy kế cao nhất trong mẫu: "
+            f"{leader['symbol']}, {_fmt(leader['_value']/1e9,2)} tỷ đồng.",
+            sty, "small",
+        ))
     if stats["valid_returns"]:
         negative_pct=100*stats["negative"]/stats["valid_returns"]
         story.append(_p(
