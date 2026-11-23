@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
@@ -11,7 +11,16 @@ from src.analytics.ws_heatmap_pagination import (
     slice_heatmap_page,
 )
 from src.app.ws_advanced_pages import render_stock_distribution
-from tests.test_ws_advanced_pages import mocked_streamlit
+
+
+def mocked_streamlit():
+    st=MagicMock()
+    st.columns.side_effect=lambda value:[
+        MagicMock() for _ in range(value if isinstance(value,int) else len(value))
+    ]
+    st.tabs.side_effect=lambda labels:[MagicMock() for _ in labels]
+    st.selectbox.side_effect=lambda title,options,**kwargs:options[0]
+    return st
 
 
 def sample(size=356):
