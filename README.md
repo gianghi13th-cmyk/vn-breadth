@@ -233,3 +233,22 @@ Bot hiện chỉ phục vụ tài khoản Telegram đã được cấp quyền.
 Xem [hướng dẫn kết nối web–Telegram](docs/INVESTIGATION_NEWS_ALERTS.md#7-vn-breadth--telegram-website-integration-2026-11-23)
 để cập nhật trên VPS và kiểm tra thực tế. Lệnh /website chỉ cung cấp
 đường dẫn web khi có VNBREADTH_PUBLIC_WEB_URL dùng HTTPS công khai.
+
+## Telegram bot for public private-chat queries
+
+Telegram Assistant now accepts /start and read-only market queries in
+one-to-one private chats from anyone who has the public t.me bot link.
+Replies are routed to each requesting chat, not to the administrator.
+Groups/channels are ignored. The bot uses bounded in-memory quotas
+(10 commands/user and 90 bot commands/minute) to protect the shared VPS.
+The scheduled divergence notification service remains ADMIN ONLY.
+
+Interactive access mode is public by default after deployment. To restore
+single-operator restriction, set VNBREADTH_TELEGRAM_ACCESS_MODE=private
+in the existing private systemd environment file and restart the service.
+New Telegram users are not subscribed to automatic alerts.
+
+NEO API market-data redistribution rights were not confirmed in the
+public documentation. Verify relevant terms before promoting the
+public bot as a market data distribution service. More details in
+docs/INVESTIGATION_NEWS_ALERTS.md section 9.
