@@ -80,9 +80,11 @@ class HeatmapBrowsingTests(TestCase):
         with self.assertRaises(ValueError):
             heatmap_page_count(ordered,page_size=0)
 
-    def test_selected_ticker_renders_directly_below_heatmap_after_click(self):
+    def test_heatmap_button_selects_shared_detail_panel_without_duplicate(self):
         st=mocked_streamlit()
         st.session_state={}
+        st.query_params={"page":"stocks","date":"2026-11-23",
+                         "index":"VNINDEX","theme":"dark"}
         st.button.return_value=True
         codes=sample(77)
         codes.append(dict(
@@ -99,37 +101,77 @@ class HeatmapBrowsingTests(TestCase):
                 return "FPT"
             return options[0]
         st.selectbox.side_effect=choose
-        def reader(sql,params=()):
-            raise AssertionError("Inline stock renderer mocked in this test")
         with patch("src.app.ws_advanced_pages.st",st),patch(
-            "src.app.ws_advanced_pages.render_stock_analysis"
-        ) as detail:
+            "src.app.ws_stock_lookup.st",st
+        ):
             render_stock_distribution(
                 pd.DataFrame(codes),"Toàn bộ VNINDEX","light",
-                query=reader,chosen_date="2026-11-23",
-                chosen_index="VNINDEX",index_df=pd.DataFrame(),
+                chosen_date="2026-11-23",
             )
-        detail.assert_called_once()
-        args=detail.call_args.args
-        self.assertEqual(args[-1],"FPT")
-        self.assertEqual(st.session_state[
-            "ws_heatmap_opened_2026-11-23_Toàn bộ VNINDEX"
-        ],"FPT")
+        self.assertEqual(st.session_state["vb_stock_lookup_2026-11-23"],"FPT")
+        self.assertEqual(st.session_state["vb_stock_requested_2026-11-23"],"FPT")
+        self.assertEqual(st.query_params["symbol"],"FPT")
+        self.assertEqual(st.query_params["page"],"stocks")
+        self.assertEqual(st.query_params["date"],"2026-11-23")
         self.assertTrue(any(
-            "ngay bên dưới" in c.args[0]
-            for c in st.button.call_args_list
+            "phân tích bên dưới" in call.args[0]
+            for call in st.button.call_args_list
         ))
 
-    def test_no_unrequested_detail_render_and_no_default_auto_ticker(self):
+    def test_no_unrequested_detail_render(self):
         st=mocked_streamlit()
         st.session_state={}
+        st.query_params={}
         st.button.return_value=False
         with patch("src.app.ws_advanced_pages.st",st),patch(
-            "src.app.ws_advanced_pages.render_stock_analysis"
-        ) as detail:
+            "src.app.ws_stock_lookup.st",st
+        ):
             render_stock_distribution(
                 pd.DataFrame(sample(5)),"Riêng VN30","light",
-                query=lambda *_:None,chosen_date="2026-11-23",
-                chosen_index="VN30",index_df=pd.DataFrame(),
+                chosen_date="2026-11-23",
             )
-        detail.assert_not_called()
+        self.assertEqual(st.session_state,{})
+        self.assertNotIn("symbol",st.query_params)
+
+    def test_only_one_research_panel_after_heatmap_in_stocks_page(self):
+        from pathlib import Path
+        root=Path(__file__).resolve().parents[1]
+        dashboard=(root/"src/app/ws_dashboard.py").read_text(encoding="utf-8")
+        stock_block=dashboard[
+            dashboard.index("def render_stocks_or_report"):
+            dashboard.index("def dashboard()")
+        ]
+        self.assertEqual(stock_block.count("render_stock_lookup("),1)
+        self.assertLess(stock_block.index("render_stock_distribution("),
+                        stock_block.index("render_stock_lookup("))
+        heatmap=(root/"src/app/ws_advanced_pages.py").read_text(encoding="utf-8")
+        self.assertNotIn("render_stock_analysis(",heatmap)
+        self.assertIn("select_stock_from_heatmap(selected,chosen_date)",heatmap)
+
+    def test_shared_lookup_renders_requested_or_heatmap_symbol_once(self):
+        from src.app.ws_stock_lookup import (
+            render_stock_lookup, select_stock_from_heatmap,
+        )
+        st=mocked_streamlit()
+        st.session_state={}
+        st.query_params={"page":"stocks","symbol":"FPT","theme":"light"}
+        with patch("src.app.ws_stock_lookup.st",st),patch(
+            "src.app.ws_stock_lookup.render_stock_analysis"
+        ) as details:
+            render_stock_lookup(lambda *_:None,"2026-11-23","VNINDEX",
+                                pd.DataFrame(),["FPT","CCC"])
+            details.assert_called_once()
+            self.assertEqual(details.call_args.args[-1],"FPT")
+            self.assertEqual(st.session_state["vb_stock_lookup_2026-11-23"],"FPT")
+
+            # A click above the single widget changes the same lookup.
+            details.reset_mock()
+            self.assertTrue(select_stock_from_heatmap("CCC","2026-11-23"))
+            render_stock_lookup(lambda *_:None,"2026-11-23","VNINDEX",
+                                pd.DataFrame(),["FPT","CCC"])
+            details.assert_called_once()
+            self.assertEqual(details.call_args.args[-1],"CCC")
+            self.assertEqual(st.query_params["symbol"],"CCC")
+            self.assertEqual(st.query_params["theme"],"light")
+            self.assertFalse(select_stock_from_heatmap("../token","2026-11-23"))
+            self.assertEqual(st.query_params["symbol"],"CCC")

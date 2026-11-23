@@ -411,9 +411,12 @@ Bản đồ hiển thị **72 mã mỗi trang** và có thể chọn mọi trang
 Ô màu bằng nhau, không thể hiện tỷ trọng chỉ số.
 
 Phần danh sách chọn mã có khả năng tìm kiếm trong **toàn bộ mã có dữ liệu
-hợp lệ**, không chỉ trang đang xem. Nhấn **Hiện biểu đồ và phân tích**
-để xem ngay tại vị trí bấm: giá, thanh khoản, khối ngoại, biểu đồ mốc
-đã lưu và so sánh an toàn với VNINDEX/VN30 (truy vấn SQLite có tham số).
-Tra cứu bằng liên kết `?page=stocks&symbol=FPT` vẫn hoạt động độc lập.
-Không tự mở báo cáo của một mã ngẫu nhiên khi vừa vào trang.
+hợp lệ**, không chỉ trang đang xem. Nhấn **Chọn [MÃ] để xem phân tích bên
+dưới**: mã được chuyển vào **duy nhất một khu vực tra cứu và phân tích**
+sau bản đồ nhiệt, không tạo thêm biểu đồ thứ hai ở cùng trang. Khu vực
+này cũng cho phép nhập mã thủ công, xem giá, thanh khoản, khối ngoại,
+biểu đồ và bối cảnh VNINDEX/VN30 (SQL có tham số).
+Liên kết `?page=stocks&symbol=FPT` từ Telegram hoặc người dùng vẫn mở
+cùng khu vực phân tích đó. Không tự mở báo cáo của mã ngẫu nhiên khi
+vừa vào trang; nút ở bản đồ nhiệt chỉ chọn mã, không tính toán thêm.
 

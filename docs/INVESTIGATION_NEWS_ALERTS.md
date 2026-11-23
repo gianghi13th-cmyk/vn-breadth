@@ -535,9 +535,15 @@ calculations are dormant to avoid deleting old offline test coverage.
 Regression root cause: the old button set `st.query_params["symbol"]`
 and called `st.rerun()`, but the stock detail renderer lived **above**
 the heatmap in the same Streamlit page. Users at the bottom saw no visible
-reaction. The new button persists a validated selected ticker for the
-current date/group and calls the same stock analysis renderer immediately
-under the button. Top-of-page free-text/direct-link lookup still works.
+reaction. The initial fix added an extra stock analysis renderer immediately under
+the heatmap, which duplicated the full ticker research panel already at
+the top of the same Stocks page. The reconciled version has exactly **ONE**
+stock research panel AFTER the heatmap. The heatmap button sets validated
+symbol state plus the URL `symbol` parameter, then the single shared
+`render_stock_lookup()` panel reads it on the same Streamlit run. Visitors
+can also type a ticker manually, or follow `?page=stocks&symbol=FPT`
+from Telegram. The same query and stock_story() are used in all paths.
+No separate full chart/metrics/narrative are generated inside the heatmap.
 
 Previously the heatmap silently selected only the 72 tickers with the
 largest absolute percentage change. Pagination keeps 72 **per page**
@@ -549,8 +555,10 @@ must not be described as non-trading or delisted. Default ordering is
 absolute return magnitude; equal-size cells do not encode market
 capitalization.
 
-Manual acceptance: select Stocks → find and open a symbol from any page,
-confirm its price/chart/analysis appear directly underneath the button,
-confirm the same ticker via `?page=stocks&symbol=CODE`, and verify paging
-across all saved symbols matches the page count and the sample table.
+Manual acceptance: select Stocks → find and open a symbol from any
+heatmap page, confirm it fills the single "Tra cứu và phân tích một mã"
+section BELOW the map, without duplicate price cards/charts. Type a
+different symbol there; verify it replaces the previous chart rather
+than adding one. Confirm Telegram/direct link `?page=stocks&symbol=CODE`
+uses that same section, and paging through all observed symbols works.
 

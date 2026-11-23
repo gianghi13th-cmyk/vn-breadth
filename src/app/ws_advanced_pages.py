@@ -27,7 +27,7 @@ from src.analytics.ws_heatmap_pagination import (
     HEATMAP_PAGE_SIZE, heatmap_page_count, ordered_heatmap_items,
     slice_heatmap_page,
 )
-from src.app.ws_stock_lookup import render_stock_analysis
+from src.app.ws_stock_lookup import select_stock_from_heatmap
 from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -213,8 +213,7 @@ def render_timeline(df, mode="light"):
 
 
 def render_stock_distribution(
-    stock_df, group_name, mode="light", *,
-    query=None, chosen_date="", chosen_index="VNINDEX", index_df=None,
+    stock_df, group_name, mode="light", *, chosen_date="",
 ):
     """3. Real distributions, liquidity and foreign-flow views of received stocks."""
     st.subheader("Phân phối biến động cổ phiếu")
@@ -333,26 +332,17 @@ def render_stock_distribution(
                 options,
                 key=f"ws_heatmap_lookup_{chosen_date}_{group_name}",
             )
-            opened_key=f"ws_heatmap_opened_{chosen_date}_{group_name}"
             if st.button(
-                f"Hiện biểu đồ và phân tích {selected} ngay bên dưới",
+                f"Chọn {selected} để xem phân tích bên dưới",
                 key=f"ws_heatmap_open_{chosen_date}_{group_name}",
                 type="primary",
-            ) and query is not None and index_df is not None:
-                st.session_state[opened_key]=selected
-            opened=st.session_state.get(opened_key)
-            if (opened in options and query is not None
-                    and index_df is not None):
-                st.markdown("---")
-                st.markdown(f"### Phân tích chi tiết mã {opened}")
-                st.caption(
-                    f"Đang xem mã {opened}, ngày {chosen_date}, "
-                    f"đối chiếu với {chosen_index}. Biểu đồ và nhận định "
-                    "ngay tại đây, không cần cuộn ngược lên đầu trang."
-                )
-                render_stock_analysis(
-                    query,chosen_date,chosen_index,index_df,opened,
-                )
+            ):
+                if select_stock_from_heatmap(selected,chosen_date):
+                    st.caption(
+                        f"Đã chọn {selected}. Phần tra cứu và phân tích "
+                        "duy nhất sẽ hiển thị ngay bên dưới bản đồ nhiệt. "
+                        "Bạn cũng có thể nhập mã khác trong ô tra cứu."
+                    )
         else:
             st.info(
                 "Không có cổ phiếu nào có % biến động hợp lệ trong ngày "
