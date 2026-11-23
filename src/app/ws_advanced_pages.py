@@ -22,6 +22,7 @@ from src.analytics.ws_deep_analysis import (
 )
 from src.analytics.ws_breadth_analysis import session_is_well_covered
 from src.analytics.ws_editorial_insights import market_story
+from src.analytics.ws_stock_insights import clean_stock_symbol
 from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -221,6 +222,30 @@ def render_stock_distribution(stock_df, group_name, mode="light"):
              f'{stats["positive"]} / {stats["negative"]} / {stats["flat"]}')
     st.caption(f"Số liệu chỉ phản ánh tập cổ phiếu thuộc nhóm {group_name} đã nhận bản tin "
                "trong phiên; không ngoại suy sang toàn bộ cổ phiếu thị trường.")
+    st.markdown("#### Điểm nhấn cổ phiếu từ mẫu đã lưu")
+    highlight_columns=st.columns(3)
+    leaders=(
+        ("Tăng mạnh nhất",stats["gainers"],"_change","%"),
+        ("Giảm mạnh nhất",stats["losers"],"_change","%"),
+        ("Giá trị giao dịch lớn nhất",stats["liquid"],"_value","tỷ đồng"),
+    )
+    for col,(label,leaders_rows,field,unit) in zip(highlight_columns,leaders):
+        with col:
+            if leaders_rows:
+                leader=leaders_rows[0]
+                code=str(leader.get("symbol") or "N/A")
+                value=leader[field]
+                if field=="_value":
+                    number=f"{value/1_000_000_000:,.2f}".replace(",","_").replace(".",",").replace("_",".")
+                    st.metric(label,code,number+" tỷ đồng (lũy kế)")
+                else:
+                    number=f"{value:+.2f}".replace(".",",")
+                    st.metric(label,code,number+"% so tham chiếu")
+            else:
+                st.metric(label,"Chưa có dữ liệu")
+    st.caption("Xếp hạng chỉ trong các mã đã nhận bản tin và thuộc nhóm đang lọc. "
+               "Giá trị giao dịch là số lũy kế từ nguồn, không phải dòng tiền ròng "
+               "hay xếp hạng toàn HOSE.")
     x = [i[0] for i in stats["bins"]]
     y = [i[1] for i in stats["bins"]]
     fig = go.Figure(go.Bar(
@@ -239,32 +264,57 @@ def render_stock_distribution(stock_df, group_name, mode="light"):
         "Bản đồ biến động", "Thanh khoản", "Dòng tiền ngoại"
     ])
     with tab_a:
-        items = [row for row in stats["items"] if row["_change"] is not None]
-        # Top 72 by absolute change; no fabricated symbols outside the sample.
+        items=[row for row in stats["items"] if row["_change"] is not None]
+        # Showing the signed return inside each cell avoids forcing visitors
+        # to infer numerical performance from the purple/red shading alone.
         items.sort(key=lambda r:(abs(r["_change"]),str(r.get("symbol",""))),reverse=True)
-        limited = items[:72]
+        limited=items[:72]
         if limited:
-            width = 12
-            heights = math.ceil(len(limited)/width)
-            symbols, matrix = [], []
-            for j in range(heights):
-                chunk = limited[j*width:(j+1)*width]
-                symbols.append([str(z.get("symbol","")) for z in chunk]+[""]*(width-len(chunk)))
-                matrix.append([z["_change"] for z in chunk]+[None]*(width-len(chunk)))
-            heat = go.Figure(go.Heatmap(
-                z=matrix, text=symbols, xgap=3, ygap=3, zmid=0,
-                colorscale=[[0,"#BC4F67"],[.5,"#F0EDF3"],[1,"#6F3A9C"]],
-                texttemplate="%{text}", hovertemplate="%{text}: %{z:.2f}%<extra></extra>",
-                colorbar={"title":"%"},
+            cols=9
+            nrows=math.ceil(len(limited)/cols)
+            labels,z=[],[]
+            for row_index in range(nrows):
+                chunk=limited[row_index*cols:(row_index+1)*cols]
+                labels.append([
+                    f"{str(p.get('symbol',''))}<br>"
+                    f"{p['_change']:+.2f}%".replace(".",",")
+                    for p in chunk
+                ]+[""]*(cols-len(chunk)))
+                z.append([p["_change"] for p in chunk]+[None]*(cols-len(chunk)))
+            figure=go.Figure(go.Heatmap(
+                z=z,text=labels,xgap=4,ygap=4,zmid=0,
+                colorscale=[[0,"#BF5067"],[.5,"#EFEAF2"],[1,"#6E4396"]],
+                texttemplate="%{text}",
+                hovertemplate="%{text}<extra></extra>",
+                colorbar={"title":"% biến động"},
             ))
-            _layout(heat,mode,height=max(210,heights*37),legend=False)
-            heat.update_xaxes(visible=False)
-            heat.update_yaxes(visible=False,autorange="reversed")
-            st.plotly_chart(heat,use_container_width=True)
-            st.caption("Hiển thị tối đa 72 mã có |% thay đổi| lớn nhất trong tập đã lọc; "
-                       "các ô không đại diện trọng số vốn hóa.")
+            _layout(figure,mode,height=max(265,nrows*56),legend=False)
+            figure.update_xaxes(visible=False)
+            figure.update_yaxes(visible=False,autorange="reversed")
+            st.plotly_chart(figure,use_container_width=True)
+            st.caption(
+                "Mỗi ô thể hiện mã và % thay đổi so tham chiếu ở bản tin "
+                "cuối đã lưu của mã đó. Tối đa 72 mã, sắp theo mức biến động "
+                "tuyệt đối. Ô bằng nhau, KHÔNG đại diện cho vốn hóa hay "
+                "mức đóng góp vào chỉ số."
+            )
+            options=sorted({
+                str(item.get("symbol") or "") for item in limited
+                if clean_stock_symbol(str(item.get("symbol") or "")) is not None
+            })
+            if options:
+                selected=st.selectbox(
+                    "Mở phân tích chi tiết một mã trong bản đồ",
+                    options, key="ws_heatmap_lookup",
+                )
+                if st.button("Xem biểu đồ và phân tích "+selected,
+                             key="ws_heatmap_open"):
+                    # The stock detail view validates this symbol again
+                    # before passing it to a parameterized read-only query.
+                    st.query_params["symbol"]=selected
+                    st.rerun()
         else:
-            st.info("Không đủ giá trị % biến động hợp lệ để tạo bản đồ.")
+            st.info("Chưa có % biến động hợp lệ để tạo bản đồ các mã trong mẫu.")
     with tab_b:
         if stats["liquid"]:
             liquid = pd.DataFrame(stats["liquid"])
