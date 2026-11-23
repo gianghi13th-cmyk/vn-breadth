@@ -422,3 +422,71 @@ check the screenshot of both the long text and new PNG. Also reload
 the Streamlit Overview page and the News page (cache refreshed after TTL).
 Live financial source accuracy, RSS reachability and Telegram image delivery
 must still be checked on the real VPS; tests are offline only.
+
+## 11. Deep stock lookup + Telegram Companion, not duplicate dashboards
+
+### Stock data facts and interpretation
+
+- Stock lookup is a read-only, parameterized query against
+  ws_stock_snapshots for the date selected on the Streamlit site.
+- Each source record is a stockInfo latest-observed event stored into the
+  collector's five-minute bucket. It is NOT a five-minute OHLC candlestick;
+  received_at is collector receipt time, not an exchange trade timestamp.
+- NEO market-stream documentation names closePrice 'gia dong cua /
+  khop gan nhat' and supports percentPriceChange, totalTradingVolume,
+  totalTradingValue and foreignNetValue. Explain units with the original
+  NEO values and never invent true close price or per-minute net flow.
+- A comparison with VNINDEX or VN30 is made only to the latest observed
+  index **source_ts <= actual stock received_at**, age <= 5 minutes.
+  No future index reading or distant sample is used. Display source
+  timing difference and report percentage points, not portfolio alpha.
+- The entire available daily ticker universe is 'actually observed stock
+  symbols', not a complete guarantee of all HOSE listings or index names.
+  Missing ticker returns a no-data message, not fake API response.
+- Full narrative covers snapshot, aligned market context, cumulative
+  liquidity, foreigners, session observation evolution and limitations.
+
+### Bot as a separate companion product
+
+- Website handles interactive lookup, charts, history, market validation
+  and PDF; bot now focuses on alert subscription, explaining alerts,
+  concise briefings, and an optional contextual HTTPS web link.
+- /watch CODE opt-in is stored per authenticated private chat. /mute CODE
+  or /mute ALL removes it, and /watchlist reads only that user's choices.
+- Telegram /start watch_vnindex and /start watch_vn30 deep links from web
+  explicitly register *only after the owner presses Start*. Other deep
+  links never mutate preferences. Chat ID and sender ID must agree.
+- The existing scheduled notifier keeps admin's original delivery and
+  adds per-user, per-notice delivery deduplication for opt-in users only.
+  No group/channel push, no sending user A's update to chat B. 20
+  unique subscriber cap guards an academic VPS; request limiter remains.
+  Telegram HTTP 400/403 from a blocked subscriber removes that subscriber.
+- /why CODE explains the most recent recorded qualifying divergence
+  with A−D, Breadth and source observation interval, including explicit
+  caution that old episodes are not current market signals.
+- /brief CODE gives a short, plain-language source-grounded recap.
+- /open CODE links to the web events page, carrying date and index.
+  /stock FPT links to a validated web ticker lookup if the site has real
+  HTTPS. Without HTTPS it provides truthful operator-only instructions.
+- /market, /breadth, /alerts, /chart, /news, /quality etc remain
+  compatible for expert/legacy use but no longer fill the main keyboard.
+  Charts are delivered only for explicit /chart commands.
+
+### Acceptance evidence
+
+1. Confirm VPS source DB contains at least one actual stockInfo symbol
+   and its received_at, ref_price, close_price and total_trading_value.
+2. Open web Stocks, search an observed symbol and an absent symbol.
+   Verify the absent one shows no data; review chart breaks and context.
+3. With two private Telegram accounts, /start, /watch VNINDEX, /watchlist,
+   /mute VNINDEX; confirm their preferences remain distinct.
+4. During market hours with an eligible source event and timer enabled,
+   confirm only opted-in accounts receive a proactive alert; check ledger
+   deduplication and admin behavior. Verify /why and /open links.
+5. Telegram images must not be sent during ordinary /brief and /watch
+   interactions; /chart VNINDEX should still send a deliberately requested PNG.
+6. Check Chinese/font/number formatting and source timestamps against SQLite;
+   CI is offline and does not prove real market-data completeness.
+
+References: https://neoinvest.vpbanks.com.vn/neo-openapi/docs/streaming/market-stream
+and https://core.telegram.org/bots/api.
