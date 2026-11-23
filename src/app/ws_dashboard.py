@@ -40,6 +40,7 @@ from src.app.ws_product_pages import (
     render_health_card, render_investigation, render_news_page,
     render_ma_participation,
 )
+from src.app.telegram_page import render_telegram_page, render_telegram_teaser
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -604,6 +605,7 @@ def dashboard():
     if page == "home":
         render_home_hero(mode)
         render_feature_cards(mode)
+        render_telegram_teaser()
         render_home_intro(mode)
         if DB_PATH.is_file():
             try:
@@ -624,6 +626,10 @@ def dashboard():
     render_page_intro(page)
     if page == "support":
         render_support_page()
+        render_footer(mode)
+        return
+    if page == "telegram":
+        render_telegram_page()
         render_footer(mode)
         return
     if not DB_PATH.is_file():
