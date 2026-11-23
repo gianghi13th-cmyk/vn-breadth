@@ -28,7 +28,7 @@ from src.analytics.ws_breadth_analysis import (intraday_alignment, multi_session
 from src.app.purple_theme import (
     setup_theme, render_header, render_home_hero, render_home_intro,
     render_feature_cards, render_page_intro, render_support_page, render_footer,
-    normalise_theme, PAGES,
+    normalise_theme, PAGES, VALID_PAGES,
 )
 from src.app.ws_advanced_pages import (
     render_market_insight, render_timeline, render_stock_distribution,
@@ -555,7 +555,8 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
 def dashboard():
     """Render exactly the selected route, not all modules on one scrolling page."""
     requested = st.query_params.get("page", "home")
-    page = requested if requested in {key for key, _ in PAGES} else "home"
+    # Six primary navigation labels, but all child pages remain addressable.
+    page = requested if requested in VALID_PAGES else "home"
     mode = normalise_theme(st.query_params.get("theme", "light"))
     render_header(page, mode)
 
