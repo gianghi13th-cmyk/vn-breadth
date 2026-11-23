@@ -167,6 +167,15 @@ class DeepAnalysisTests(unittest.TestCase):
         self.assertFalse(a[0]["covered"])
         self.assertFalse(a[1]["covered"])
 
+    def test_quality_reports_raw_and_eligible_minute_counts(self):
+        rows = [row("11:30"), row("12:00"), row("13:00")]
+        q = quality_by_index(rows, "2026-11-20")
+        self.assertEqual(q[0]["stored_rows"], 3)
+        self.assertEqual(q[0]["snapshots"], 2)
+        self.assertEqual(q[0]["excluded_rows"], 1)
+        self.assertEqual(q[1]["stored_rows"], 0)
+        self.assertEqual(q[1]["excluded_rows"], 0)
+
     def test_quality_cannot_label_full_session_from_five_records(self):
         rows=[row("09:00"),row("14:50")]
         q=quality_by_index(rows,"2026-11-20")
