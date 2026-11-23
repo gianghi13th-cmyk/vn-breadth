@@ -32,8 +32,9 @@ def render_telegram_teaser(mode="light"):
                 "với website."
             )
             st.caption(
-                "Bot hiện trả lời trong chat riêng được cấp quyền. "
-                "Chưa phải dịch vụ Telegram công khai cho mọi người."
+                "Bot trả lời trong chat riêng của từng người. "
+                "Mọi người có thể nhấn Start để sử dụng; "
+                "mỗi tài khoản có giới hạn số lệnh để tránh quá tải."
             )
         with right:
             if username:
@@ -125,14 +126,15 @@ def render_telegram_page():
         st.write(
             "Một timer riêng kiểm tra lệch pha đủ điều kiện theo lịch và "
             "gửi tổng kết nếu có dữ liệu trong khung giờ đã cấu hình. "
-            "Phần này không phụ thuộc việc bạn mở website."
+            "Hiện thông báo tự động chỉ gửi cho tài khoản quản trị; "
+            "khách truy cập khác tự tra cứu bằng lệnh /alerts."
         )
 
     st.info(
-        "🔒 **Quyền truy cập:** Bot đang ở chế độ riêng tư, chỉ trả lời "
-        "Chat ID đã được quản trị viên cấp phép. Người khác có thể mở đường dẫn "
-        "nhưng không nhận được dữ liệu qua bot. Website không lưu hoặc công khai "
-        "Bot Token hay Chat ID."
+        "🔒 **Quyền truy cập:** Bot cho phép mọi người tra cứu chủ động qua "
+        "chat Telegram riêng, không xử lý chat nhóm và có giới hạn tần suất. "
+        "Cảnh báo định kỳ vẫn chỉ gửi cho tài khoản quản trị. "
+        "Website không lưu hoặc công khai Bot Token hay Chat ID."
     )
     st.caption(
         "Dữ liệu dựa trên phút thực tế đã lưu trong SQLite; không nội suy thời gian "
