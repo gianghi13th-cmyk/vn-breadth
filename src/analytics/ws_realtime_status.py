@@ -42,8 +42,8 @@ def source_freshness(row, now):
         raise ValueError("now must be timezone aware")
     clock=now.astimezone(TZ)
     phase=observation_phase(clock)
-    source=_parsed_timestamp(row.get("source_ts")) if row else None
-    if source is None and row:
+    source=_parsed_timestamp(row.get("source_ts")) if row is not None else None
+    if source is None and row is not None:
         source=_parsed_timestamp(row.get("minute_bucket"))
     if source is None:
         return {
