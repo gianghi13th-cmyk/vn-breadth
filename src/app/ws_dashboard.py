@@ -511,15 +511,21 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 "Báo cáo phong cách VN-Breadth tím – cam, có trang bìa và các phần "
                 "nhận định điều hành, diễn biến nội phiên, chỉ báo, lịch sử, cổ phiếu, "
                 "kiểm chứng độ phủ và phương pháp. "
-                "Nội dung phân tích được tạo từ dữ liệu SQLite đã lưu; "
-                "thiếu 5 phiên sẽ được ghi rõ thay vì suy đoán phân kỳ."
+                "Bao gồm timeline lệch pha, phân phối cổ phiếu, so sánh VNINDEX–VN30, "
+                "hậu kiểm tín hiệu và chất lượng dữ liệu theo từng chỉ số. "
+                "Chỉ sử dụng SQLite đã lưu; thiếu dữ liệu sẽ nêu rõ, không suy đoán."
             )
             report_options = {
                 "Báo cáo tổng hợp (toàn bộ)": "full",
-                "1. Tổng quan thị trường và cảnh báo": "overview",
-                "2. Chỉ báo tài chính và độ rộng": "indicators",
-                "3. Lịch sử 5–10 phiên": "history",
-                "4. Cổ phiếu và chất lượng dữ liệu": "stocks",
+                "1. Nhận định điều hành": "overview",
+                "2. Chỉ báo và diễn biến nội phiên": "indicators",
+                "3. Timeline cảnh báo lệch pha": "timeline",
+                "4. Lịch sử 5–10 phiên": "history",
+                "5. So sánh VNINDEX–VN30": "comparison",
+                "6. Cổ phiếu và độ bao phủ": "stocks",
+                "7. Phân phối và dòng tiền": "distribution",
+                "8. Nhật ký hậu kiểm tín hiệu": "events",
+                "9. Chất lượng dữ liệu chuyên sâu": "quality",
             }
             report_label = st.selectbox("Nội dung PDF cần xuất",
                                         list(report_options), key="ws_report_section")
@@ -534,11 +540,35 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
             ].to_dict("records") if not report_history_df.empty else []
             catalog_info = {"expected": expected_count,
                             "as_of": universe_day, "source": source}
+            # Two-index observations for genuine paired-minute comparison
+            # and separate source coverage. Read-only and date-bounded.
+            comparison_df = query("""
+                SELECT trading_date,index_code,minute_bucket,source_ts,received_at,
+                       index_value,index_percent_change,advances,declines,no_change
+                FROM ws_index_snapshots
+                WHERE trading_date=? AND index_code IN ('VNINDEX','VN30')
+                ORDER BY minute_bucket,index_code
+            """, (chosen_date,))
+            comparison_rows = comparison_df.to_dict("records") if not comparison_df.empty else []
+            # Up to 10 retained dates for the chosen index; no look-ahead
+            # beyond the report's selected historical date.
+            events_df = query("""
+                SELECT trading_date,index_code,minute_bucket,source_ts,received_at,
+                       index_value,index_percent_change,advances,declines,no_change
+                FROM ws_index_snapshots
+                WHERE index_code=? AND trading_date IN (
+                    SELECT trading_date FROM ws_index_snapshots
+                    WHERE index_code=? AND trading_date<=?
+                    GROUP BY trading_date ORDER BY trading_date DESC LIMIT 10
+                ) ORDER BY minute_bucket
+            """, (chosen_index, chosen_index, chosen_date))
+            event_rows = events_df.to_dict("records") if not events_df.empty else []
             pdf_bytes = build_section_pdf(
                 section=report_section,
                 index_code=chosen_index, trading_date=chosen_date,
                 index_rows=df.to_dict("records"), history_rows=report_history,
                 stock_rows=pdf_stock_rows, membership=catalog_info,
+                compare_rows=comparison_rows, event_rows=event_rows,
             )
             st.download_button(
                 "📄 Tải PDF: " + report_label,
