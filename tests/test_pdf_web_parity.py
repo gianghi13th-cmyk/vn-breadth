@@ -109,7 +109,10 @@ class PDFWebParity(TestCase):
         _,txt=self._report_and_text(
             "brief",index_rows=[other,*self.index_rows,future]
         )
-        self.assertIn("1.250,50 điểm",txt)
+        # The cover/headline uses the Vietnamese 1.250,50 convention;
+        # shared market_story prose uses a space as the thousands separator.
+        self.assertIn("1.250,50",txt)
+        self.assertIn("1 250,50 điểm",txt)
         self.assertNotIn("99.999,00 điểm",txt)
         self.assertNotIn("88.888,00 điểm",txt)
 
