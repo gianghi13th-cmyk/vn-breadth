@@ -167,11 +167,16 @@ class TelegramWebIntegrationTests(TestCase):
     def test_keyboard_and_registered_commands_cover_all_supported_routes(self):
         buttons={b for row in welcome_keyboard()["keyboard"] for b in row}
         commands={c for c,_ in COMMANDS}
-        for route in ("/market","/breadth","/alerts","/news","/compare",
-                      "/quality","/status","/website","/help","/start"):
+        for route in ("/market", "/breadth VNINDEX", "/breadth VN30",
+                      "/alerts VNINDEX", "/alerts VN30", "/news", "/compare",
+                      "/quality", "/status", "/website", "/help", "/start"):
             self.assertIn(route,buttons)
-            self.assertIn(route.lstrip("/"),commands)
+            self.assertIn(route.split()[0].lstrip("/"),commands)
             self.assertIsInstance(command_response(route,reader,Cache(),NOW),str)
+        self.assertEqual(welcome_keyboard()["keyboard"][0],
+                         ["/breadth VNINDEX","/breadth VN30"])
+        self.assertEqual(welcome_keyboard()["keyboard"][1],
+                         ["/alerts VNINDEX","/alerts VN30"])
         self.assertIn("/compare",HELP)
 
     def test_public_website_link_requires_real_https_site(self):

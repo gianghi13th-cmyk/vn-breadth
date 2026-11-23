@@ -75,13 +75,12 @@ VN-Breadth giúp bạn đối chiếu <b>hướng biến động của chỉ s�
 📈 <b>/market</b> — Tình hình VNINDEX và VN30
 Xem điểm chỉ số, % thay đổi, mã tăng/giảm, Breadth Ratio, A−D, trạng thái và thời điểm quan sát.
 
-📊 <b>/breadth</b> — Độ rộng của VNINDEX
+📊 <b>/breadth VNINDEX</b> | <b>/breadth VN30</b> — Độ rộng theo từng chỉ số
 Xem tỷ lệ mã tăng, Breadth trung bình, số phút đủ dữ liệu và số mốc lệch pha.
-Gõ <code>/breadth VN30</code> để chuyển sang VN30.
+Bạn có thể chọn trực tiếp một trong hai nút VNINDEX hoặc VN30 trên bàn phím.
 
-🚨 <b>/alerts</b> — Nhật ký lệch pha
+🚨 <b>/alerts VNINDEX</b> | <b>/alerts VN30</b> — Nhật ký lệch pha theo chỉ số
 Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 mốc quan sát liên tiếp.
-Gõ <code>/alerts VN30</code> để xem VN30.
 
 📰 <b>/news</b> — Tin tức thị trường
 Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
@@ -119,10 +118,10 @@ def welcome_keyboard():
     """Telegram ReplyKeyboardMarkup: visible, tappable slash commands."""
     return {
         "keyboard": [
-            ["/market", "/breadth"],
-            ["/breadth VN30", "/alerts"],
-            ["/alerts VN30", "/news"],
-            ["/compare", "/quality"],
+            ["/breadth VNINDEX", "/breadth VN30"],
+            ["/alerts VNINDEX", "/alerts VN30"],
+            ["/market", "/compare"],
+            ["/news", "/quality"],
             ["/status", "/website"],
             ["/help", "/start"],
         ],
@@ -451,14 +450,15 @@ def welcome_with_context(target, reader, cache, now):
 HELP = (
     "VN-Breadth Assistant · Lệnh hỗ trợ:\n"
     "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
-    "/breadth [VNINDEX|VN30] — phân tích độ rộng và số mốc\n"
-    "/alerts [VNINDEX|VN30] — các đợt lệch pha trong phiên lưu gần nhất\n"
+    "/breadth VNINDEX hoặc /breadth VN30 — phân tích độ rộng từng chỉ số\n"
+    "/alerts VNINDEX hoặc /alerts VN30 — nhật ký lệch pha từng chỉ số\n"
     "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
     "/compare — đối chiếu VNINDEX/VN30 ở phút chung\n"
     "/quality — thống kê độ phủ từng chỉ số\n"
     "/status — ngày/giờ dữ liệu chỉ số đã lưu\n"
     "/website — link về website (nếu có HTTPS công khai)\n"
     "/help — danh sách lệnh\n\n"
+    "Lệnh /breadth và /alerts không có tham số vẫn mặc định VNINDEX.\n"
     "Bot chỉ dùng dữ liệu lưu trữ, không dự báo hoặc đặt lệnh giao dịch."
 )
 
