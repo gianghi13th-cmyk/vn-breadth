@@ -168,7 +168,8 @@ class TelegramWebIntegrationTests(TestCase):
         buttons={b for row in welcome_keyboard()["keyboard"] for b in row}
         commands={c for c,_ in COMMANDS}
         for route in ("/market", "/breadth VNINDEX", "/breadth VN30",
-                      "/alerts VNINDEX", "/alerts VN30", "/news", "/compare",
+                      "/alerts VNINDEX", "/alerts VN30",
+                      "/chart VNINDEX", "/chart VN30", "/news", "/compare",
                       "/quality", "/status", "/website", "/help", "/start"):
             self.assertIn(route,buttons)
             self.assertIn(route.split()[0].lstrip("/"),commands)
@@ -177,6 +178,8 @@ class TelegramWebIntegrationTests(TestCase):
                          ["/breadth VNINDEX","/breadth VN30"])
         self.assertEqual(welcome_keyboard()["keyboard"][1],
                          ["/alerts VNINDEX","/alerts VN30"])
+        self.assertEqual(welcome_keyboard()["keyboard"][2],
+                         ["/chart VNINDEX","/chart VN30"])
         self.assertIn("/compare",HELP)
 
     def test_public_website_link_requires_real_https_site(self):
