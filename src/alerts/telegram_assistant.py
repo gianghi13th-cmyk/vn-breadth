@@ -303,10 +303,27 @@ def alerts_message(reader, now, code="VNINDEX"):
     else:
         parts = []
         for e in episodes[-5:][::-1]:
+            # Explain each actual episode in market language and evidence.
+            movement = ""
+            if e["first_index"] is not None and e["last_index"] is not None:
+                delta = e["last_index"] - e["first_index"]
+                movement = (f" Trong hai mốc đầu/cuối đợt, chỉ số "
+                            f"thay đổi {delta:+.2f} điểm.")
+            intro = (
+                "Chỉ số vẫn trên tham chiếu nhưng mã giảm chiếm nhiều hơn; "
+                "mức tăng chưa được đa số cổ phiếu ủng hộ."
+                if e["state"] == "up_divergent" else
+                "Chỉ số dưới tham chiếu nhưng mã tăng nhiều hơn mã giảm; "
+                "điểm số chưa phản ánh cùng chiều với phần lớn mã."
+            )
+            first_ratio = e.get("first_breadth")
+            opening = (f" Độ rộng đầu đợt {first_ratio:.1f}%."
+                       if first_ratio is not None else "")
             parts.append(
                 f"• {e['start_dt']:%H:%M}–{e['end_dt']:%H:%M}: "
                 f"{e['label']} · {e['points']} mốc · "
-                f"độ trải {e['span_minutes']:g} phút"
+                f"độ trải {e['span_minutes']:g} phút\\n"
+                f"  → {intro}{opening}{movement}"
             )
         details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
     story=market_story(rows,code)
@@ -641,7 +658,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 if send_chart is not None:
                     match = re.fullmatch(
                         r"/(?:breadth|alerts|chart)(?:@[A-Za-z0-9_]+)?"
-                        r"(?:\\s+(VNINDEX|VN30))?",
+                        r"(?:\s+(VNINDEX|VN30))?",
                         command.strip(),re.IGNORECASE,
                     )
                     if match:
