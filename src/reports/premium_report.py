@@ -512,6 +512,100 @@ def _executive(story, sty, context):
     ))
 
 
+
+def _quick_brief(story, sty, context):
+    """Compact market brief using exactly the same rules as the website."""
+    rows, last = context["rows"], context["last"]
+    info = market_story(rows, context["code"])
+    a, d = _float(last.get("advances")), _float(last.get("declines"))
+    diff = a - d if a is not None and d is not None else None
+    _section(
+        story, sty, "01 / TÓM TẮT DỮ LIỆU ĐÃ LƯU",
+        "Chỉ số tăng, nhưng nhiều cổ phiếu có cùng tăng?",
+        "VN-Breadth giúp kiểm tra mức đồng thuận giữa biến động chỉ số "
+        "và số lượng cổ phiếu tăng/giảm. Báo cáo dùng bản tin NEO đã lưu, "
+        "không phải giá giao dịch trực tiếp hay khuyến nghị mua/bán.",
+    )
+    _headline_cards(story, sty, [
+        ("Điểm chỉ số", _fmt(last.get("index_value"))),
+        ("So với tham chiếu", _signed(last.get("index_percent_change"), 2, "%")),
+        ("Tỷ lệ mã tăng", _fmt(_breadth(last), 1, "%")),
+        ("A-D", _signed(diff, 0, " mã")),
+    ])
+    _callout(story, sty, "BẢN TIN CUỐI: " + info["label"], info["snapshot"])
+    story.append(_p(info["meaning"], sty))
+    story.append(_p("Trong phiên đã lưu", sty, "h"))
+    story.append(_p(info["session"], sty, "small"))
+    story.append(_p(info["episodes"], sty, "small"))
+    story.append(_p("Nên quan sát tiếp điều gì?", sty, "h"))
+    story.append(_p(info["watch"], sty, "small"))
+    story.append(_p(
+        "Website cho phép xem đồ thị, đối chiếu sau cảnh báo, tra cứu "
+        "các mã cổ phiếu đã nhận; Telegram là trợ lý đăng ký cảnh báo "
+        "và giải thích ngắn, không thay thế phân tích trên web.", sty, "small",
+    ))
+    source = last.get("source_ts") or last.get("minute_bucket") or "N/A"
+    story.append(_p(
+        f"Ngày phân tích {context['date']}; mốc nguồn cuối {source}; "
+        f"mẫu có {len(rows)} phút nguồn hợp lệ từ "
+        f"{context['stored_count']} bản ghi đã lưu. "
+        "Không tự lấp phút thiếu hoặc khẳng định mốc cuối là giá đóng cửa.",
+        sty, "small",
+    ))
+    _callout(story, sty, "GIỚI HẠN CẦN BIẾT",
+             info["caveat"], accent=ORANGE)
+
+
+def _ticker_detail(story, sty, context):
+    """Export the exact stock_story used by the web's single-stock view."""
+    code = context.get("selected_symbol")
+    records = context.get("stock_detail_rows") or []
+    _section(
+        story, sty, "12 / TRA CỨU CỔ PHIẾU",
+        "Một cổ phiếu trong bối cảnh thị trường",
+        "Số liệu chỉ từ những bản tin stockInfo NEO đã lưu. "
+        "Giá khớp gần nhất không mặc nhiên là giá đóng cửa chính thức; "
+        "các mốc 5 phút do VPS gom bản tin, không phải nến OHLC.",
+    )
+    if not code:
+        _callout(story, sty, "CHƯA CHỌN MÃ",
+                 "Vui lòng chọn mã thực sự có dữ liệu trên trang Báo cáo "
+                 "trước khi xuất PDF phân tích một cổ phiếu.", accent=ORANGE)
+        return
+    result = stock_story(code, records, context["rows"], context["code"])
+    if not result["available"]:
+        _callout(story, sty, "CHƯA CÓ DỮ LIỆU " + code,
+                 result["message"], accent=ORANGE)
+        return
+    _headline_cards(story, sty, [
+        ("Mã cổ phiếu", code),
+        ("Giá NEO gần nhất", _fmt(result["price"], 0) + " đ/CP"),
+        ("% so tham chiếu", _signed(result["change"], 2, "%")),
+        ("Mốc có bản tin", str(result["observations"])),
+    ])
+    story.append(_p("1. Giá và biến động ở bản tin cuối", sty, "h"))
+    story.append(_p(result["snapshot"], sty))
+    story.append(_p("2. So với " + context["code"], sty, "h"))
+    story.append(_p(result["comparison"], sty))
+    if result["observations"] >= 2:
+        obs = observed_stock_rows(records, code)
+        _line_chart(
+            story, sty, obs, "close_price",
+            "GIÁ NEO ĐÃ LƯU (ĐỒNG/CP) - KHÔNG PHẢI NẾN OHLC",
+            VIOLET, max_gap_minutes=10,
+        )
+        story.append(_p(
+            "Đồ thị ngắt đường khi cách nhau trên 10 phút hoặc qua nghỉ "
+            "trưa, theo cùng cách hiển thị trên website.", sty, "small"))
+    story.append(_p("3. Thanh khoản và giao dịch khối ngoại", sty, "h"))
+    story.append(_p(result["liquidity"], sty))
+    story.append(_p(result["foreign_text"], sty))
+    story.append(_p("4. Nhìn lại các mốc được ghi nhận", sty, "h"))
+    story.append(_p(result["evolution"], sty))
+    _callout(story, sty, "GIỚI HẠN CỦA " + code,
+             result["caveat"], accent=ORANGE)
+
+
 def _intraday(story, sty, context):
     rows, diag = context["rows"], context["diag"]
     _section(story, sty, "02  /  INTRADAY EVIDENCE", "Diễn biến nội phiên",
