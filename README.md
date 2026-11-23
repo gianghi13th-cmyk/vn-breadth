@@ -215,3 +215,21 @@ không khẳng định quan hệ nhân quả giữa tin tức với giá.
 
 Dịch vụ này chưa được bật chỉ bởi cập nhật GitHub. Xem các bước cài
 systemd trong [hướng dẫn Telegram](docs/INVESTIGATION_NEWS_ALERTS.md#6-telegram-interactive-assistant-new-explicitly-enabled).
+
+## Kết nối Telegram Assistant với website
+
+Trang mới **Telegram** ngay trên thanh điều hướng và thẻ giới thiệu tại
+trang chủ kết nối trực tiếp với bot (deep link Telegram /start). Người dùng
+có thể bấm theo đúng nhu cầu: /market, /breadth VNINDEX/VN30, /compare,
+/alerts, /news, /quality hoặc /status. Telegram trước tiên chào mừng và
+tóm tắt tính năng được chọn, rồi có bàn phím lệnh sử dụng tiếp.
+
+Dịch vụ bot tự lấy **username công khai** qua Telegram getMe, lưu ở
+data/telegram_bot_public.json (được .gitignore, không chứa Token/Chat ID).
+Website chỉ đọc tệp công khai đó để dựng link t.me an toàn, không đụng đến
+Telegram secret. Nếu chưa cấu hình, trang Telegram vẫn cung cấp hướng dẫn.
+Bot hiện chỉ phục vụ tài khoản Telegram đã được cấp quyền.
+
+Xem [hướng dẫn kết nối web–Telegram](docs/INVESTIGATION_NEWS_ALERTS.md#7-vn-breadth--telegram-website-integration-2026-11-23)
+để cập nhật trên VPS và kiểm tra thực tế. Lệnh /website chỉ cung cấp
+đường dẫn web khi có VNBREADTH_PUBLIC_WEB_URL dùng HTTPS công khai.
