@@ -1074,6 +1074,33 @@ def _pdf_stock_heatmap(story, sty, stock_items):
     ))
 
 
+def _pdf_liquidity_bars(story, sty, money):
+    """Source-only cumulative turnover bars, no impression of cash inflows."""
+    usable=[r for r in money if _float(r.get("_value")) is not None and r["_value"]>=0]
+    if not usable:
+        return
+    height=32*len(usable)+32
+    graph=Drawing(WIDTH,height)
+    graph.add(String(
+        0,height-10,"GIÁ TRỊ GIAO DỊCH TÍCH LŨY (TỶ ĐỒNG)",
+        fontName="VNBreadthBold",fontSize=8.7,fillColor=PURPLE,
+    ))
+    upper=max(1,max(r["_value"] for r in usable))
+    for i,r in enumerate(usable):
+        y=height-42-i*32
+        code=str(r.get("symbol") or "")
+        value=r["_value"]/1_000_000_000
+        graph.add(String(0,y+2,code,fontName="VNBreadthBold",
+                         fontSize=8.2,fillColor=INK))
+        graph.add(Rect(65,y,330,11,fillColor=PALE,strokeColor=None))
+        if r["_value"]>0:
+            graph.add(Rect(65,y,330*r["_value"]/upper,11,
+                           fillColor=VIOLET,strokeColor=None))
+        graph.add(String(408,y+1,_fmt(value,2),
+                         fontName="VNBreadth",fontSize=8,fillColor=PURPLE))
+    story.extend([graph,Spacer(1,8)])
+
+
 def _distribution(story,sty,context):
     stats=stock_distribution(context["stocks"])
     _section(story,sty,"08  /  STOCK DISTRIBUTION",
@@ -1127,11 +1154,37 @@ def _distribution(story,sty,context):
         story.append(_p("Không có trường % biến động hợp lệ để mô tả phân phối.",
                         sty,"small"))
     money=stats["liquid"][:3]
-    story.append(_p("Giá trị giao dịch tích lũy lớn nhất trong tập đã lưu",sty,"h"))
-    _table(story,sty,["Mã","Giá trị (tỷ đồng)"],
-           [(r.get("symbol","N/A"),_fmt(r["_value"]/1e9,2)) for r in money],
-           [.32,.68],cap=3)
-    story.append(_p("Mua/bán ròng NĐTNN theo trường NEO",sty,"h"))
+    # Explicitly separate the tall distribution visualization from the
+    # liquidity tables on busy sessions. A dedicated second chapter page
+    # is more usable than two orphan rows and a warning on a blank page.
+    if len(stats["items"]) >= 12 and money:
+        story.append(PageBreak())
+        _section(
+            story,sty,"08B  /  THANH KHOẢN VÀ KHỐI NGOẠI",
+            "Thanh khoản và giao dịch nước ngoài",
+            "Xếp hạng chỉ trong các mã stockInfo thuộc nhóm đang chọn "
+            "và có bản tin hợp lệ. Giá trị giao dịch là số tích lũy "
+            "đến thời điểm bản tin cuối của từng mã.",
+        )
+    else:
+        story.append(_p("Thanh khoản và nhà đầu tư nước ngoài",sty,"h"))
+    if money:
+        _pdf_liquidity_bars(story,sty,money)
+        _table(
+            story,sty,["Mã","Giá trị (tỷ đồng)"],
+            [(r.get("symbol","N/A"),_fmt(r["_value"]/1e9,2))
+             for r in money],
+            [.32,.68],cap=3,row_padding=5,
+        )
+    else:
+        story.append(_p("Chưa có giá trị giao dịch đủ điều kiện xếp hạng.",
+                        sty,"small"))
+    story.append(_p(
+        "Giá trị giao dịch tích lũy cho biết quy mô giao dịch đã ghi nhận, "
+        "không đo số tiền mua ròng, không cho biết cổ phiếu nào kéo điểm "
+        "chỉ số và không phải tổng cộng các bản tin 5 phút.", sty,"small"))
+    story.append(_p("Mua/bán ròng nhà đầu tư nước ngoài (theo nguồn NEO)",
+                    sty,"h"))
     buys=stats["foreign_positive"][:2]
     sells=stats["foreign_negative"][:2]
     paired=[]
@@ -1145,7 +1198,7 @@ def _distribution(story,sty,context):
             _signed(sell["_foreign"]/1e9,2) if sell else "N/A",
         ))
     _table(story,sty,["Mua ròng","Tỷ đồng","Bán ròng","Tỷ đồng"],paired,
-           [.25,.25,.25,.25],cap=2)
+           [.25,.25,.25,.25],cap=2,row_padding=5)
     story.append(_p(
         "Giá trị giao dịch của mã là trường tích lũy tại snapshot cuối nhận được, "
         "không phải tổng cộng các bản tin theo phút. Đơn vị tỷ đồng của "
