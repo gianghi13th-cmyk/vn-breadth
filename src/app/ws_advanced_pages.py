@@ -20,6 +20,7 @@ from src.analytics.ws_deep_analysis import (
     events_to_records, market_explanation, market_state, quality_by_index,
     stock_distribution, timeline_segments,
 )
+from src.analytics.ws_breadth_analysis import session_is_well_covered
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 PURPLE = "#7E47A8"
@@ -287,7 +288,7 @@ def render_quality_hub(query, chosen_dates, mode="light"):
     c1,c2,c3 = st.columns(3)
     total_days=int(daily["trading_date"].nunique())
     both_days=int((daily.groupby("trading_date")["index_code"].nunique()==2).sum())
-    good=daily.apply(lambda r: __import__("src.analytics.ws_breadth_analysis", fromlist=["session_is_well_covered"]).session_is_well_covered(r.to_dict()),axis=1)
+    good = daily.apply(lambda r: session_is_well_covered(r.to_dict()), axis=1)
     daily=daily.assign(covered=good)
     dual_good=daily.groupby("trading_date")["covered"].agg(["sum","count"])
     fully=int(((dual_good["sum"]==2)&(dual_good["count"]==2)).sum())
