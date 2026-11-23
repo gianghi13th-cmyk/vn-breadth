@@ -179,7 +179,13 @@ class TelegramWebIntegrationTests(TestCase):
                          "https://vnbreadth.example.com/?page=overview")
         self.assertEqual(public_dashboard_link(
             "https://site.example.com/app?theme=dark",page="market"
-        ),"https://site.example.com/app?theme=dark&page=market")
+        ),"https://site.example.com/app?page=market&theme=dark")
+        self.assertEqual(public_dashboard_link(
+            "https://site.example.com/app?access_token=never-echo&theme=dark",
+            page="quality"
+        ),"https://site.example.com/app?page=quality&theme=dark")
+        self.assertIsNone(public_dashboard_link("https://172.18.0.1"))
+        self.assertIsNone(public_dashboard_link("https://[::1]"))
         for bad in ("",None,"http://localhost:8502","http://example.com",
                     "https://user:pass@evil.com",
                     "https://127.0.0.1:8502",
