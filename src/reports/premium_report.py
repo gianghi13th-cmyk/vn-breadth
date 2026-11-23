@@ -29,13 +29,13 @@ from src.analytics.ws_breadth_analysis import (
 )
 from src.analytics.ws_deep_analysis import (
     DIVERGENT, STATE_NAMES, compare_at_shared_minutes, event_followups,
-    market_explanation, market_state, quality_by_index, stock_distribution,
+    market_state, quality_by_index, stock_distribution,
     timeline_segments, _sorted_points, _row_stamp, _session,
 )
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_stock_insights import (
-    clean_stock_symbol, stock_story, stock_plot_segments,
+    clean_stock_symbol, stock_story,
     observed_stock_rows,
 )
 
