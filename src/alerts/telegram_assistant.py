@@ -394,7 +394,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                 # Never log message text, chat ID or credentials.
                 if processed:
                     LOG.info("Đã trả lời %d lệnh hợp lệ.", processed)
-                initial = False
+                # Keep startup age guard across batches of a long backlog.
             except Exception as exc:
                 LOG.warning("Telegram polling tạm lỗi: %s", type(exc).__name__)
                 stop.wait(5)
