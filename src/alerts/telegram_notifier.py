@@ -33,7 +33,8 @@ def build_alert_message(index_code, event, latest_source):
     started=event["start"]
     begin=started.strftime("%d/%m/%Y %H:%M")
     breadth=event.get("breadth_start")
-    ratio=f"{breadth:.1f}%" if breadth is not None else "chưa rõ"
+    ratio=(f"{breadth:.1f}".replace(".",",")+"%"
+           if breadth is not None else "chưa rõ")
     ad=event.get("ad_start")
     ad_text=f"{ad:+.0f} mã" if ad is not None else "chưa rõ"
     reading=(
@@ -75,7 +76,8 @@ def build_alert_message(index_code, event, latest_source):
 def build_daily_summary(index_code, health, day):
     """One concise recap; do not infer a closing auction or full-day coverage."""
     mean=health["mean_breadth"]
-    avg=f"{mean:.1f}%" if mean is not None else "không có dữ liệu"
+    avg=(f"{mean:.1f}".replace(".",",")+"%"
+         if mean is not None else "không có dữ liệu")
     state=STATE_NAMES.get(health.get("last_state"),"chưa xác định")
     url=public_dashboard_link(
         os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
