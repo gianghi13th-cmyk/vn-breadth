@@ -751,7 +751,7 @@ class OffsetStore:
 
 def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                    cache, now=None, first_started_at=None, public_mode=False,
-                   limiter=None, send_chart=None):
+                   limiter=None, send_chart=None, subscriptions=None):
     """Acknowledge only processed updates; public replies go to their own chat.
 
     Public sender validation is separate from legacy authorized_message so
@@ -786,7 +786,28 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 cursor.save(update_id)
                 continue
             try:
-                response = command_response(command, reader, cache, now)
+                opts = re.fullmatch(
+                    r"/(watch|mute|watchlist)(?:@[A-Za-z0-9_]+)?"
+                    r"(?:\\s+([A-Za-z0-9]+))?",
+                    command.strip(), re.IGNORECASE,
+                )
+                from_site = re.fullmatch(
+                    r"/start(?:@[A-Za-z0-9_]+)?\\s+(watch_vnindex|watch_vn30)",
+                    command.strip(), re.IGNORECASE,
+                )
+                if subscriptions is not None and opts:
+                    response=preference_reply(
+                        opts.group(1).lower(),opts.group(2) or "",
+                        recipient,subscriptions
+                    )
+                elif subscriptions is not None and from_site:
+                    selected=("VNINDEX" if from_site.group(1).lower()
+                              =="watch_vnindex" else "VN30")
+                    response=WELCOME+"\\n\\n<b>ĐĂNG KÝ TỪ WEBSITE</b>\\n"+html_escape(
+                        preference_reply("watch",selected,recipient,subscriptions)
+                    )
+                else:
+                    response = command_response(command, reader, cache, now)
             except Exception as exc:
                 LOG.warning("Không xử lý được lệnh do dữ liệu: %s",
                             type(exc).__name__)
@@ -803,7 +824,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 # Failed photo uploads never erase a successful text response.
                 if send_chart is not None:
                     match = re.fullmatch(
-                        r"/(?:breadth|alerts|chart)(?:@[A-Za-z0-9_]+)?"
+                        r"/chart(?:@[A-Za-z0-9_]+)?"
                         r"(?:\s+(VNINDEX|VN30))?",
                         command.strip(),re.IGNORECASE,
                     )
@@ -811,13 +832,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         r"/start(?:@[A-Za-z0-9_]+)?\s+(chart|chart_vn30)",
                         command.strip(),re.IGNORECASE,
                     )
-                    market_command = re.fullmatch(
-                        r"/market(?:@[A-Za-z0-9_]+)?",
-                        command.strip(), re.IGNORECASE,
-                    )
-                    if market_command:
-                        codes = ("VNINDEX","VN30")
-                    elif match:
+                    if match:
                         codes = ((match.group(1) or "VNINDEX").upper(),)
                     elif deep_target:
                         codes = ("VN30" if deep_target.group(1).lower()
@@ -848,6 +863,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
     stop = stop or threading.Event()
     cache = NewsCache()
     limiter = RequestLimiter() if is_public else None
+    subscriptions = SubscriptionStore()
     started_at = int(time.time())
     store = OffsetStore(state_db)
     initial = store.get() < 0
@@ -931,7 +947,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                     send=send, reader=reader, cache=cache,
                     first_started_at=started_at if initial else None,
                     public_mode=is_public, limiter=limiter,
-                    send_chart=send_chart,
+                    send_chart=send_chart, subscriptions=subscriptions,
                 )
                 # Never log message text, chat ID or credentials.
                 if processed:
