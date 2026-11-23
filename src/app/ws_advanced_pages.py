@@ -213,8 +213,7 @@ def render_timeline(df, mode="light"):
 
 
 def render_stock_distribution(
-    stock_df, group_name, mode="light", *,
-    query=None, chosen_date="", chosen_index="VNINDEX", index_df=None,
+    stock_df, group_name, mode="light", *, chosen_date="",
 ):
     """3. Real distributions, liquidity and foreign-flow views of received stocks."""
     st.subheader("Phân phối biến động cổ phiếu")
