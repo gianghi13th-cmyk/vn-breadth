@@ -147,15 +147,18 @@ def ma_participation(daily_prices, windows=(20, 50, 200), as_of=None):
     for symbol in sorted(histories):
         history = sorted(histories[symbol].items())
         latest_day, last_price = history[-1]
+        as_of_observed = as_of is None or latest_day == as_of
         record = {
             "symbol": symbol,
             "last_date": latest_day,
             "last_close": last_price,
             "observations": len(history),
             "sector": sectors.get(symbol),
+            "observed_on_selected_date": as_of_observed,
         }
         for w in windows:
-            value = mean(p for _, p in history[-w:]) if len(history) >= w else None
+            value = (mean(p for _, p in history[-w:])
+                     if as_of_observed and len(history) >= w else None)
             record[f"ma{w}"] = value
             record[f"above_ma{w}"] = last_price > value if value is not None else None
         by_stock.append(record)
