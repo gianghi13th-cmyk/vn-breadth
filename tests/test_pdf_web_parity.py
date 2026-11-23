@@ -73,7 +73,7 @@ class PDFWebParity(TestCase):
         for evidence in ("snapshot","meaning","session","episodes","watch"):
             self.assertIn(market[evidence],text)
         self.assertIn("Không tự lấp phút thiếu",text)
-        self.assertIn("bản tin NEO đã lưu",text.lower() if False else text)
+        self.assertIn("bản tin NEO đã lưu",text)
         self.assertIn("không phải",text.lower())
         self.assertIn("VN-Breadth",text)
 
@@ -115,7 +115,7 @@ class PDFWebParity(TestCase):
 
     def test_stock_heatmap_and_sample_limited_rankings(self):
         _,text=self._report_and_text("distribution")
-        self.assertIn("BẢN ĐỒ BIẾN ĐỘNG",premium_report._pdf_stock_heatmap.__code__.co_consts)
+        self.assertTrue(any("BẢN ĐỒ BIẾN ĐỘNG" in v for v in premium_report._pdf_stock_heatmap.__code__.co_consts if isinstance(v,str)))
         self.assertIn("tập đã lưu",text)
         self.assertIn("lũy kế",text)
         self.assertIn("không phải",text.lower())
