@@ -588,6 +588,7 @@ HELP = (
     "Tùy chọn khi cần thêm số liệu: /market, /breadth VNINDEX, "
     "/breadth VN30, /alerts VNINDEX, /alerts VN30, "
     "/chart VNINDEX, /chart VN30, /news, /compare, /quality, /status.\n\n"
+    "/help — xem lại toàn bộ lệnh đang hỗ trợ.\n"
     "Người mới không nhận cảnh báo cho đến khi chủ động /watch. "
     "Không có tín hiệu đủ điều kiện thì bot không gửi thông báo. "
     "Kết quả chỉ là phân tích mô tả, không khuyến nghị giao dịch."
