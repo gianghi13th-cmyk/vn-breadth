@@ -30,7 +30,7 @@ from src.analytics.ws_breadth_analysis import (
 from src.analytics.ws_deep_analysis import (
     DIVERGENT, STATE_NAMES, compare_at_shared_minutes, event_followups,
     market_explanation, market_state, quality_by_index, stock_distribution,
-    timeline_segments,
+    timeline_segments, _sorted_points,
 )
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
 
@@ -82,6 +82,16 @@ def _pct_ratio(a, d):
 
 def _observations(rows):
     return sorted(rows, key=lambda r: str(r.get("source_ts") or r.get("minute_bucket") or ""))
+
+
+def _analysis_observations(rows):
+    """Keep one real in-session source minute, excluding lunch and repeats.
+
+    Raw saved observations are counted separately for the audit trail.  This
+    prevents lunch-time repeats from biasing intraday breadth averages or
+    being misread as active trading minutes.
+    """
+    return [row for _, row in _sorted_points(rows)]
 
 
 def _valid_history(history, trading_date):
@@ -560,6 +570,7 @@ def _history(story, sty, context):
         _callout(story, sty, "CHƯA ĐỦ PHIÊN VẼ A/D LINE",
                  "Mới có một phiên đạt độ phủ sơ bộ; ghi nhận giá trị tích lũy "
                  "nhưng không tạo biểu đồ đường chỉ có một điểm.")
+    if adline:
         story.append(_p(
             f"A/D Line hiện có {_signed(adline[-1]['ad_line'],0)} "
             f"sau {len(adline)} phiên đủ độ phủ trong cửa sổ lưu trữ. "
@@ -862,7 +873,7 @@ def _distribution(story,sty,context):
         return
     _headline_cards(story,sty,[
         ("Mã có bản tin",str(stats["total"])),
-        ("% giá hợp lệ",str(stats["valid_returns"])),
+        ("Mã có % đổi",str(stats["valid_returns"])),
         ("Mã tăng / giảm",f'{stats["positive"]} / {stats["negative"]}'),
         ("Trung vị % đổi",_signed(stats["median"],2,"%")),
     ])
@@ -922,7 +933,7 @@ def _quality_deep(story,sty,context):
         ("Phiên đang xét",context["date"][5:]),
     ])
     _table(story,sty,
-           ["Chỉ số","Snapshot","Nguồn đầu","Nguồn cuối","Gap >5p","Độ phủ"],
+           ["Chỉ số","Phút phiên","Nguồn đầu","Nguồn cuối","Gap >5p","Độ phủ"],
            [(r["index_code"],str(r["snapshots"]),
              r["first"].strftime("%H:%M") if r["first"] else "N/A",
              r["last"].strftime("%H:%M") if r["last"] else "N/A",
@@ -931,11 +942,14 @@ def _quality_deep(story,sty,context):
             for r in q],
            [.17,.17,.16,.16,.13,.21],cap=2)
     for r in q:
-        if r["snapshots"]:
+        if r["stored_rows"]:
             story.append(_p(
-                f"{r['index_code']}: số khoảng cách trên 5 phút trong cùng buổi "
-                f"{r['gap_count']}, gap dài nhất {_fmt(r['max_gap_minutes'],0,' phút')}. "
-                "Nghỉ trưa không được xem là gap.",
+                f"{r['index_code']}: đã lưu {r['stored_rows']} bản ghi; "
+                f"{r['snapshots']} phút duy nhất trong khung quan sát, "
+                f"{r['excluded_rows']} bản ghi ngoài khung hoặc trùng phút bị loại. "
+                f"Số gap trên 5 phút trong cùng buổi: {r['gap_count']}; "
+                f"gap dài nhất {_fmt(r['max_gap_minutes'],0,' phút')}. "
+                "Không xem khoảng nghỉ trưa là thời gian giao dịch.",
                 sty))
     if last_receipts:
         latest=max(last_receipts)
@@ -1018,11 +1032,18 @@ def _method(story, sty, context):
              "Kết luận chỉ dùng quan sát đã lưu. Các chương trước được tính cùng "
              "bộ quy tắc với website, không thực hiện backtest dự báo.")
     _headline_cards(story, sty, [
-        ("Snapshot chỉ số", str(len(rows))),
+        ("Phút trong phiên", str(len(rows))),
         ("Mốc đầu", str(rows[0].get("minute_bucket",""))[11:16] or "N/A"),
         ("Mốc cuối", str(last.get("minute_bucket",""))[11:16] or "N/A"),
         ("Gap nguồn >5p", str(diag["large_gaps"])),
     ])
+    story.append(_p(
+        f"Đối soát mẫu: {context['stored_count']} bản ghi chỉ số đã lưu; "
+        f"{len(rows)} phút nguồn duy nhất trong khung quan sát; "
+        f"{context['excluded_count']} bản ghi ngoài khung hoặc trùng phút không được "
+        "đưa vào chỉ báo nội phiên. Khung quan sát dùng cho kiểm toán: "
+        "08:55–11:30 và 13:00–15:10 (giờ Việt Nam); đây không phải xác nhận giờ khớp lệnh.",
+        sty, "small"))
     _table(story, sty, ["Trường kiểm toán", "Nguồn / cách tính"],
            [
              ("Mốc nguồn cuối", last.get("source_ts") or "N/A"),
@@ -1068,7 +1089,10 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     if not index_rows:
         raise ValueError("Chưa có quan sát chỉ số để lập báo cáo")
     _fonts()
-    rows = _observations(index_rows)
+    stored_rows = _observations(index_rows)
+    rows = _analysis_observations(stored_rows)
+    if not rows:
+        raise ValueError("Không có phút quan sát hợp lệ trong khung phiên để lập báo cáo")
     history, complete = _valid_history(history_rows, trading_date)
     last = rows[-1]
     diag = _diagnostics(rows,last,trading_date)
@@ -1087,6 +1111,8 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         "rows":rows,"last":last,"date":trading_date,"history":history,
         "complete":complete,"stocks":stock_rows,"membership":membership or {},
         "diag":diag,
+        "stored_count":len(stored_rows),
+        "excluded_count":len(stored_rows)-len(rows),
         "compare_rows": list(compare_rows or []),
         "event_rows": list(event_rows or []),
     }
