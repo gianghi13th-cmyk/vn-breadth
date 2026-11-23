@@ -79,6 +79,8 @@ class ProductFeaturesTests(TestCase):
         self.assertEqual(result["windows"][50]["eligible"],1)
         self.assertEqual(result["windows"][200]["eligible"],1)
         self.assertEqual(result["sector_participation"]["Tech"]["eligible"],1)
+        stale=ma_participation(history,as_of="2026-12-31")
+        self.assertIsNone(stale["windows"][20]["percentage"])
         # Multiple records for same date do not fabricate a session.
         dup=ma_participation([history[0]]*30)
         self.assertIsNone(dup["windows"][20]["percentage"])
