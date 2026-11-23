@@ -34,6 +34,11 @@ from src.app.ws_advanced_pages import (
     render_market_insight, render_timeline, render_stock_distribution,
     render_quality_hub, render_comparison, render_event_validation,
 )
+from src.analytics.ws_product_features import market_minutes, line_points
+from src.app.ws_product_pages import (
+    render_health_card, render_investigation, render_news_page,
+    render_ma_participation,
+)
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -110,8 +115,10 @@ def chart_theme() -> dict:
 def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
     palette = chart_theme()
     fig = go.Figure()
+    # Source timestamps set x positions; gaps >5 minutes and lunch are broken.
+    xs, ys = line_points(df.to_dict("records"), column)
     fig.add_trace(go.Scatter(
-        x=df["plot_time"], y=df[column], name=label,
+        x=xs, y=ys, name=label, connectgaps=False,
         mode="lines+markers", line={"width": 2.7, "color": palette["line"]},
         marker={"size": 4, "color": palette["marker"]}
     ))
@@ -126,7 +133,9 @@ def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
                "spikecolor": palette["marker"], "spikemode": "across"},
         yaxis={"gridcolor": palette["grid"]},
     )
-    return add_chart_playback(fig, df["plot_time"], df[column])
+    if column == "breadth_ratio":
+        fig.update_yaxes(range=[0, 100])
+    return add_chart_playback(fig, xs, ys)
 
 
 def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
@@ -210,7 +219,7 @@ def render_overview(df: pd.DataFrame, last, chosen_date: str, chosen_index: str)
     st.caption(
         f"Nguồn {chosen_index}: {last['source_ts']} | "
         f"Collector nhận: {last['received_at']} | "
-        f"Số snapshot đang xem: {len(df)}"
+        f"Số phút nguồn trong khung quan sát: {len(df)}"
     )
     alignment, reason = intraday_alignment(last["index_percent_change"], last["advances"], last["declines"])
     if alignment == "lech_pha":
@@ -233,6 +242,7 @@ def render_overview(df: pd.DataFrame, last, chosen_date: str, chosen_index: str)
 
     st.caption("Tất cả chỉ số phản ánh lần quan sát cuối của ngày được chọn; không mặc định là giá đóng cửa nếu phiên thiếu dữ liệu.")
     render_market_insight(df, last)
+    render_health_card(df)
 
 
 def render_market(df: pd.DataFrame, last):
@@ -707,7 +717,18 @@ def dashboard():
     df["net_breadth"] = df.apply(
         lambda r: net_breadth(r["advances"], r["declines"], r["no_change"]), axis=1
     )
+    raw_count = len(df)
+    df = pd.DataFrame(market_minutes(df.to_dict("records")))
+    if df.empty:
+        st.warning("Không có phút nguồn hợp lệ trong khung quan sát của phiên đã chọn.")
+        render_footer(mode)
+        return
     df = df.sort_values("plot_time")
+    st.caption(
+        f"Đối soát mẫu: {raw_count} bản ghi lưu trữ → {len(df)} phút nguồn hợp lệ; "
+        f"{raw_count - len(df)} bản ghi ngoài khung hoặc trùng phút. "
+        "Thống kê/biểu đồ nội phiên dùng cùng quy tắc với báo cáo PDF."
+    )
     last = df.iloc[-1]
 
     # Only one content branch is evaluated and rendered for each route.
@@ -723,6 +744,12 @@ def dashboard():
         render_comparison(query, chosen_date, mode)
     elif page == "events":
         render_event_validation(query, df, chosen_index, chosen_date, mode)
+    elif page == "investigation":
+        render_investigation(df, chosen_index)
+    elif page == "news":
+        render_news_page()
+    elif page == "participation":
+        render_ma_participation(chosen_date)
 
     st.caption(
         "Nghiên cứu học thuật, không phải khuyến nghị đầu tư. "
