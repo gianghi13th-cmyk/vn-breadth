@@ -193,6 +193,16 @@ Hướng dẫn triển khai, cấu hình bảo mật và kiểm thử:
 - Khi giao dịch ít, một số mã không có bản tin, không đồng nghĩa mã không giao dịch.
 - Trước khi nộp: thu thập và kiểm chứng >=5 phiên (ưu tiên 10), chạy tests, ghi log và hình ảnh bằng chứng, thực hiện video demo, viết báo cáo độc lập và cung cấp nguồn dữ liệu/phương pháp.
 
+### Trải nghiệm Telegram lần đầu
+
+Nhấn **Start** trong chat riêng với bot để mở thông điệp chào mừng
+chi tiết bằng tiếng Việt: giới thiệu VN-Breadth, nguồn VPBankS NEO,
+khái niệm độ rộng và lệch pha, chức năng các lệnh và lưu ý về độ trễ.
+Bot đồng thời hiển thị các nút lệnh có thể chạm trực tiếp
+(/market, /breadth, /breadth VN30, /alerts, /alerts VN30, /news,
+ /help, /start). Nhấn /start lại bất cứ lúc nào để mở hướng dẫn.
+Xem tài liệu triển khai Telegram để áp dụng cập nhật lên VPS hiện tại.
+
 ## Telegram Assistant: tra cứu hai chiều (tùy chọn)
 
 Ngoài timer cảnh báo lệch pha 5 phút/lần, dự án có dịch vụ Telegram

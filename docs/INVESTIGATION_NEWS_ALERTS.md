@@ -74,6 +74,42 @@ with outbound Telegram Bot API long polling. It does **not** replace or disable
 the original scheduled alert timer. Both services may use the same token:
 the old timer only calls sendMessage; the assistant alone calls getUpdates.
 
+### First-run Telegram /start UX
+
+When the authorized private chat presses Start (or sends /start again),
+the bot now sends a detailed, formatted Vietnamese welcome message:
+project's academic motivation, VPBankS NEO WebSocket and stored SQLite
+source, breadth/A-D semantics, all supported commands with examples,
+auto-push notifications, caveats, and the first recommended action.
+It attaches a Telegram-native **persistent reply keyboard** with:
+- Row 1: /market | /breadth
+- Row 2: /breadth VN30 | /alerts
+- Row 3: /alerts VN30 | /news
+- Row 4: /help | /start
+
+These are functional slash-command buttons, not decorative text.
+Other bot replies remain plain text so RSS headlines and market fields
+are never interpreted as Telegram HTML. /help stays concise.
+Telegram bot preview text (long and short descriptions) is also
+registered if the upstream Bot API permits it, without blocking the
+interactive service on profile configuration errors.
+
+**To deploy this change on a VPS where the assistant already runs:**
+
+    cd /root/neo-api-project
+    GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519_vn_breadth -o IdentitiesOnly=yes -o ConnectTimeout=10" git pull --ff-only origin main
+    .venv/bin/python -m unittest discover -s tests -p "test_*.py" -q
+    sudo systemctl restart vn-breadth-telegram-assistant.service
+    sudo systemctl status vn-breadth-telegram-assistant.service --no-pager
+
+No recopy of the unit file is necessary if the service is already installed
+and its ExecStart still points to src.alerts.telegram_assistant.
+After restart **send /start anew** in the authorized private Telegram chat.
+If the bot doesn't respond, inspect:
+    sudo journalctl -u vn-breadth-telegram-assistant.service -n 40 --no-pager
+The systemd active (running) status alone does not guarantee Telegram
+getUpdates connectivity or successful sendMessage.
+
 Commands:
 - /start and /help: instructions.
 - /market: newest actual, persisted market minute from VNINDEX AND VN30,

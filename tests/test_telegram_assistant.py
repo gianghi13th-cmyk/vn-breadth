@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo
 from src.alerts.telegram_assistant import (
     CHAT_RE, TOKEN_RE, OffsetStore, NewsCache, authorized_message,
     handle_updates, command_response, read_index_rows, telegram_api,
-    HELP, market_message, breadth_message, alerts_message,
+    HELP, WELCOME, BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION, welcome_keyboard,
+    send_assistant_message, market_message, breadth_message, alerts_message,
 )
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -110,12 +111,86 @@ class TelegramAssistantTests(TestCase):
     def test_help_start_unknown_and_invalid_argument(self):
         cache=FakeCache()
         self.assertEqual(command_response("/help",reader,cache,NOW),HELP)
-        self.assertEqual(command_response("/start",reader,cache,NOW),HELP)
+        welcome=command_response("/start",reader,cache,NOW)
+        self.assertEqual(welcome,WELCOME)
+        self.assertIn("CHÀO MỪNG ĐẾN VN-BREADTH",welcome)
+        self.assertIn("VPBankS NEO Market Stream",welcome)
+        self.assertIn("BẢNG LỆNH",welcome)
+        self.assertIn("CẢNH BÁO TỰ ĐỘNG",welcome)
+        self.assertIn("không phải khuyến nghị",welcome)
+        self.assertLess(len(welcome),3900)
+        self.assertLessEqual(len(BOT_DESCRIPTION),512)
+        self.assertLessEqual(len(BOT_SHORT_DESCRIPTION),120)
         self.assertEqual(command_response("/market@vn_breadth_bot",reader,cache,NOW),
                          market_message(reader,NOW))
         self.assertIn("/help",command_response("hello",reader,cache,NOW))
         self.assertIn("/help",command_response("/unknown",reader,cache,NOW))
         self.assertIn("/help",command_response("/market ignore",reader,cache,NOW))
+
+    def test_start_has_real_tappable_shortcuts_not_text_only(self):
+        keyboard=welcome_keyboard()
+        self.assertTrue(keyboard["resize_keyboard"])
+        self.assertTrue(keyboard["is_persistent"])
+        buttons=sum(keyboard["keyboard"],[])
+        self.assertEqual(set(buttons),{
+            "/market","/breadth","/breadth VN30","/alerts",
+            "/alerts VN30","/news","/help","/start"
+        })
+        for button in buttons:
+            self.assertIsInstance(
+                command_response(button,reader,FakeCache(),NOW),str
+            )
+
+    def test_start_send_payload_has_html_and_persistent_keyboard(self):
+        calls=[]
+        def fake_api(token,method,payload,*,timeout):
+            calls.append((token,method,payload,timeout))
+            return {"message_id":1234}
+        self.assertTrue(send_assistant_message(
+            FAKE_TOKEN,CHAT,WELCOME,api=fake_api))
+        token,method,payload,timeout=calls[-1]
+        self.assertEqual((token,method),(FAKE_TOKEN,"sendMessage"))
+        self.assertEqual(payload["chat_id"],CHAT)
+        self.assertEqual(payload["text"],WELCOME)
+        self.assertEqual(payload["parse_mode"],"HTML")
+        self.assertEqual(payload["reply_markup"],welcome_keyboard())
+        # Market data stays plain text; no external strings parsed as HTML.
+        self.assertTrue(send_assistant_message(
+            FAKE_TOKEN,CHAT,"Index <abc> & raw",api=fake_api))
+        payload=calls[-1][2]
+        self.assertEqual(payload["text"],"Index <abc> & raw")
+        self.assertNotIn("parse_mode",payload)
+        self.assertNotIn("reply_markup",payload)
+
+    def test_actual_private_start_update_is_responded_to_and_acked(self):
+        with TemporaryDirectory() as tmp:
+            store=OffsetStore(Path(tmp)/"state.db")
+            self.addCleanup(store.close)
+            sent=[]
+            count=handle_updates(
+                [update(81,text="/start")], cursor=store, allowed_chat_id=CHAT,
+                send=lambda msg: sent.append(msg) or True,
+                reader=reader,cache=FakeCache(),now=NOW
+            )
+            self.assertEqual(count,1)
+            self.assertEqual(sent,[WELCOME])
+            self.assertEqual(store.get(),81)
+
+    def test_denied_chat_must_not_receive_welcome_or_reply_keyboard(self):
+        with TemporaryDirectory() as tmp:
+            store=OffsetStore(Path(tmp)/"state.db")
+            self.addCleanup(store.close)
+            sent=[]
+            count=handle_updates(
+                [update(82,chat="1234567890",text="/start"),
+                 update(83,sender="1234567890",text="/start")],
+                cursor=store,allowed_chat_id=CHAT,
+                send=lambda msg:sent.append(msg) or True,
+                reader=reader,cache=FakeCache(),now=NOW
+            )
+            self.assertEqual(count,0)
+            self.assertEqual(sent,[])
+            self.assertEqual(store.get(),83)
 
     def test_no_data_and_stale_sessions(self):
         def no_data(code,now):

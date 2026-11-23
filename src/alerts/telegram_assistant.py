@@ -26,7 +26,6 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from src.alerts.telegram_notifier import send_telegram
 from src.analytics.ws_breadth_analysis import ad_difference, finite
 from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
 from src.analytics.ws_product_features import market_health, market_minutes
@@ -49,12 +48,83 @@ COMMANDS = (
 )
 INDICES = ("VNINDEX", "VN30")
 
+# Static Telegram HTML only: no external market text is ever formatted as HTML.
+WELCOME = """📊 <b>CHÀO MỪNG ĐẾN VN-BREADTH!</b>
+<i>Market Breadth &amp; Divergence Monitor · Trợ lý phân tích thị trường Việt Nam</i>
+
+👋 Xin chào! Mình là trợ lý Telegram của <b>VN-Breadth</b>.
+
+💡 <b>VÌ SAO CÓ VN-BREADTH?</b>
+Có khi VNINDEX tăng điểm nhưng phần lớn cổ phiếu trên thị trường lại giảm. Nhìn chỉ số thôi có thể chưa phản ánh hết mức độ lan tỏa của xu hướng.
+VN-Breadth giúp bạn đối chiếu <b>hướng biến động của chỉ số</b> với <b>số mã tăng – giảm</b>, từ đó nhận diện đồng thuận hoặc lệch pha theo từng mốc đã quan sát.
+
+📡 <b>HỆ THỐNG LẤY DỮ LIỆU Ở ĐÂU?</b>
+• Dữ liệu chỉ số VNINDEX/VN30 từ VPBankS NEO Market Stream, được chương trình lưu vào cơ sở dữ liệu SQLite.
+• Chỉ báo tính trên các phút nguồn hợp lệ đã ghi nhận, không tự điền mốc bị thiếu.
+• Tin tức dẫn đến bài RSS gốc từ các nguồn báo tài chính công khai.
+• Mỗi kết quả ghi rõ thời điểm dữ liệu; ngoài giờ giao dịch không được hiểu là giá đang chạy trực tiếp.
+
+🧭 <b>BẢNG LỆNH CỦA BẠN</b>
+
+📈 <b>/market</b> — Tình hình VNINDEX và VN30
+Xem điểm chỉ số, % thay đổi, mã tăng/giảm, Breadth Ratio, A−D, trạng thái và thời điểm quan sát.
+
+📊 <b>/breadth</b> — Độ rộng của VNINDEX
+Xem tỷ lệ mã tăng, Breadth trung bình, số phút đủ dữ liệu và số mốc lệch pha.
+Gõ <code>/breadth VN30</code> để chuyển sang VN30.
+
+🚨 <b>/alerts</b> — Nhật ký lệch pha
+Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 mốc quan sát liên tiếp.
+Gõ <code>/alerts VN30</code> để xem VN30.
+
+📰 <b>/news</b> — Tin tức thị trường
+Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
+Thử <code>/news ngân hàng</code> để lọc theo từ khóa.
+
+❓ <b>/help</b> — Xem nhanh danh sách lệnh.
+🏠 <b>/start</b> — Mở lại phần giới thiệu này.
+
+🔔 <b>CẢNH BÁO TỰ ĐỘNG</b>
+Khi hệ thống cảnh báo riêng được kích hoạt, bot có thể chủ động gửi cảnh báo lệch pha đủ điều kiện và tổng kết phiên. Không có tín hiệu đủ điều kiện thì sẽ không có thông báo.
+
+⚠️ <b>LƯU Ý QUAN TRỌNG</b>
+Đây là dự án FinTech phục vụ học tập và phân tích mô tả, không dự báo giá, không đặt lệnh và không phải khuyến nghị mua/bán. Kết quả phụ thuộc độ đầy đủ và độ trễ của dữ liệu nguồn.
+
+👇 <b>BẮT ĐẦU NGAY</b>
+Chạm nút <b>/market</b> ở bàn phím phía dưới để xem bản tóm tắt mới nhất đã lưu nhé!"""
+
+BOT_DESCRIPTION = (
+    "VN-Breadth giúp theo dõi độ rộng thị trường chứng khoán Việt Nam, "
+    "đối chiếu VNINDEX/VN30 với số mã tăng – giảm, xem nhật ký lệch pha "
+    "và đọc tiêu đề tin tức RSS có nguồn. Dữ liệu quan sát đã lưu, "
+    "không phải báo giá trực tiếp hay khuyến nghị đầu tư. Nhấn Start để xem hướng dẫn."
+)
+BOT_SHORT_DESCRIPTION = (
+    "VN-Breadth: độ rộng VNINDEX/VN30, lệch pha và tin tức theo dữ liệu đã lưu."
+)
+
+
+def welcome_keyboard():
+    """Telegram ReplyKeyboardMarkup: visible, tappable slash commands."""
+    return {
+        "keyboard": [
+            ["/market", "/breadth"],
+            ["/breadth VN30", "/alerts"],
+            ["/alerts VN30", "/news"],
+            ["/help", "/start"],
+        ],
+        "resize_keyboard": True,
+        "is_persistent": True,
+        "input_field_placeholder": "Chọn lệnh VN-Breadth hoặc gõ /help",
+    }
+
 
 def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
     """POST JSON to a fixed Telegram Bot API method, without URL logging."""
     if not TOKEN_RE.fullmatch(token or ""):
         raise ValueError("Telegram token không hợp lệ")
-    if method not in ("getUpdates", "setMyCommands"):
+    if method not in ("getUpdates", "setMyCommands", "sendMessage",
+                      "setMyDescription", "setMyShortDescription"):
         raise ValueError("Unsupported Telegram method")
     request = Request(
         f"https://api.telegram.org/bot{token}/{method}",
@@ -71,6 +141,15 @@ def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
         # Avoid including raw API descriptions which might leak URL/token.
         raise RuntimeError("Telegram API response not OK")
     return result.get("result")
+
+
+def send_assistant_message(token, chat_id, message, *, api=telegram_api):
+    """Welcome gets Telegram-native buttons; all analytic replies stay plain text."""
+    payload = {"chat_id": chat_id, "text": message[:3900]}
+    if message == WELCOME:
+        payload["parse_mode"] = "HTML"
+        payload["reply_markup"] = welcome_keyboard()
+    return bool(api(token, "sendMessage", payload, timeout=12))
 
 
 def read_index_rows(index_code, now=None, *, db_path=DATA_DB):
@@ -255,7 +334,9 @@ def command_response(text, reader, cache, now):
     if not match:
         return "Mình chỉ nhận các lệnh bắt đầu bằng /. Gửi /help để xem hướng dẫn."
     command, args = match.group(1).lower(), (match.group(2) or "").strip()
-    if command in ("help", "start"):
+    if command == "start":
+        return WELCOME
+    if command == "help":
         return HELP
     if command == "market":
         return HELP if args else market_message(reader, now)
@@ -366,7 +447,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
         return read_index_rows(code, now, db_path=source_db)
 
     def send(message):
-        return send_telegram(token, chat_id, message)
+        return send_assistant_message(token, chat_id, message)
 
     try:
         try:
@@ -379,6 +460,17 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
             )
         except Exception as exc:
             LOG.warning("Không đăng ký được menu lệnh: %s", type(exc).__name__)
+        # Public bot preview and command list are informational only.
+        # Profile setup failure must never prevent answering /start.
+        for method, payload in (
+            ("setMyDescription", {"description": BOT_DESCRIPTION}),
+            ("setMyShortDescription", {"short_description": BOT_SHORT_DESCRIPTION}),
+        ):
+            try:
+                telegram_api(token, method, payload, timeout=12)
+            except Exception as exc:
+                LOG.warning("Không cập nhật được giới thiệu bot (%s): %s",
+                            method, type(exc).__name__)
         LOG.info("Đã khởi động Telegram assistant; chỉ cho phép private chat.")
         while not stop.is_set():
             try:
