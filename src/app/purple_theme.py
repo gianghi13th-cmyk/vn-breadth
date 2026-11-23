@@ -430,7 +430,7 @@ PAGE_INFO = {
     "investigation": ("TRUY XUẤT SỰ KIỆN", "Breadth Investigation", "Chọn một đợt lệch pha, xem bằng chứng từ dữ liệu đã lưu và hậu kiểm sau sự kiện."),
     "comparison": ("SO SÁNH HAI RỔ", "VNINDEX × VN30", "Đặt hai chỉ số trên cùng những mốc nguồn và khung giờ, đối chiếu % biến động, Breadth Ratio và mức chênh lệch độ rộng."),
     "events": ("KIỂM CHỨNG SỰ KIỆN", "Nhật ký tín hiệu & hậu kiểm", "Theo dõi các đợt lệch pha và phản ứng điểm chỉ số ở những mốc sau, chỉ trên dữ liệu quan sát thật và không tuyên bố khả năng dự báo."),
-    "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Tải báo cáo tổng hợp hoặc từng phần, sử dụng đúng dữ liệu ngày/chỉ số đang được chọn."),
+    "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Lưu bản tin nhanh, báo cáo chuyên sâu hoặc phân tích một mã cổ phiếu dựa trên cùng dữ liệu và quy tắc tính như website."),
     "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
     "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
     "telegram": ("TRỢ LÝ CANH THỊ TRƯỜNG", "VN-Breadth Market Companion", "Đăng ký cảnh báo theo chỉ số, hiểu lý do lệch pha, nhận bản tin ngắn và mở website để kiểm chứng chuyên sâu."),
@@ -954,8 +954,8 @@ def render_feature_cards(mode: str = "light"):
          "Đối chiếu hai chỉ số ở các mốc nguồn tương ứng, không so số liệu lệch giờ."),
         ("quality","DỮ LIỆU CÓ ĐÁNG TIN KHÔNG?",
          "Kiểm tra ngày đã lưu, thời gian cập nhật và các khoảng trống thu thập."),
-        ("reports","TẢI BÁO CÁO PHÂN TÍCH",
-         "Xuất PDF tổng hợp chỉ báo, sự kiện, biểu đồ và giới hạn dữ liệu."),
+        ("reports","LƯU VÀ CHIA SẺ BÁO CÁO",
+         "Tải bản tin nhanh, kết quả kiểm chứng hoặc báo cáo riêng một mã cổ phiếu."),
     ]
     cards="".join(
         f"""
