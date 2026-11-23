@@ -1,4 +1,4 @@
-"""VN-Breadth 2.0 | multi-page market breadth research PDF.
+"""VN-Breadth | PDF export aligned with the current website and Telegram companion.
 
 Generates evidence-qualified Vietnamese analysis from stored VPBankS NEO rows.
 No database connection, live fetch, predictions or simulated financial figures.
@@ -29,10 +29,15 @@ from src.analytics.ws_breadth_analysis import (
 )
 from src.analytics.ws_deep_analysis import (
     DIVERGENT, STATE_NAMES, compare_at_shared_minutes, event_followups,
-    market_explanation, market_state, quality_by_index, stock_distribution,
+    market_state, quality_by_index, stock_distribution,
     timeline_segments, _sorted_points, _row_stamp, _session,
 )
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
+from src.analytics.ws_editorial_insights import market_story
+from src.analytics.ws_stock_insights import (
+    clean_stock_symbol, stock_story,
+    observed_stock_rows,
+)
 
 PURPLE = colors.HexColor("#4B115F")
 DEEP = colors.HexColor("#301044")
@@ -53,6 +58,8 @@ WIDTH = W - LEFT - RIGHT
 
 SUBTITLES = {
     "full": "BÁO CÁO NGHIÊN CỨU CHUYÊN SÂU",
+    "brief": "BẢN TIN PHÂN TÍCH THỊ TRƯỜNG",
+    "ticker": "PHÂN TÍCH MÃ CỔ PHIẾU",
     "overview": "ĐÁNH GIÁ TỔNG QUAN THỊ TRƯỜNG",
     "indicators": "PHÂN TÍCH CHỈ BÁO VÀ ĐỘ RỘNG",
     "history": "SO SÁNH DIỄN BIẾN NHIỀU PHIÊN",
@@ -65,14 +72,21 @@ SUBTITLES = {
 }
 
 
+def _vn_number(value, places=2, signed=False):
+    """Use the Vietnamese decimal/thousand notation shown on the web."""
+    amount = _float(value)
+    if amount is None:
+        return "N/A"
+    spec = f"+,.{places}f" if signed else f",.{places}f"
+    return format(amount, spec).replace(",", "_").replace(".", ",").replace("_", ".")
+
+
 def _fmt(x, places=2, suffix=""):
-    value = _float(x)
-    return "N/A" if value is None else f"{value:,.{places}f}{suffix}"
+    return _vn_number(x, places) + suffix if _float(x) is not None else "N/A"
 
 
 def _signed(x, places=2, suffix=""):
-    value = _float(x)
-    return "N/A" if value is None else f"{value:+,.{places}f}{suffix}"
+    return _vn_number(x, places, signed=True) + suffix if _float(x) is not None else "N/A"
 
 
 def _pct_ratio(a, d):
@@ -220,8 +234,8 @@ def _chart_time_positions(rows, x0, x1, *, date_axis=False):
 
 
 def _draw_source_line(graph, rows, coords, positions, stamps,
-                      *, y0, y1, vmin, vmax, color):
-    """Split polylines across lunch, gaps >5 minutes and missing values."""
+                      *, y0, y1, vmin, vmax, color, max_gap_minutes=5):
+    """Split polylines across lunch, source gaps and missing values."""
     run = []
     last_i = None
 
@@ -236,7 +250,7 @@ def _draw_source_line(graph, rows, coords, positions, stamps,
         broken = last_i is not None and i != last_i + 1
         if stamps is not None and last_i is not None:
             step = (stamps[i]-stamps[last_i]).total_seconds()/60
-            broken = broken or step > 5 or _session(stamps[i]) != _session(stamps[last_i])
+            broken = broken or step > max_gap_minutes or _session(stamps[i]) != _session(stamps[last_i])
         if broken:
             flush()
             run = []
@@ -245,7 +259,8 @@ def _draw_source_line(graph, rows, coords, positions, stamps,
     flush()
 
 
-def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
+def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False,
+                max_gap_minutes=5):
     w, h = WIDTH, 183
     drawing = Drawing(w, h)
     drawing.add(Rect(0, 0, w, h, fillColor=WHITE, strokeColor=RULE, strokeWidth=.8))
@@ -275,7 +290,8 @@ def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
                            fontName="VNBreadth", fontSize=7, fillColor=MUTED))
     xpositions, stamps = _chart_time_positions(rows, x0, x1, date_axis=date_axis)
     _draw_source_line(drawing, rows, coords, xpositions, stamps,
-                      y0=y0, y1=y1, vmin=vmin, vmax=vmax, color=color)
+                      y0=y0, y1=y1, vmin=vmin, vmax=vmax, color=color,
+                      max_gap_minutes=max_gap_minutes)
     for index, value in (coords[0], coords[-1]):
         x = xpositions[index]
         y = y0 + (y1-y0) * (value-vmin) / (vmax-vmin)
@@ -342,13 +358,15 @@ def _cover(canvas, doc, metadata):
     canvas.setFillColor(WHITE)
     canvas.setFont("VNBreadthBold", 23)
     canvas.drawString(28*mm, H-99*mm, "BÁO CÁO PHÂN TÍCH")
-    canvas.drawString(28*mm, H-111*mm, "ĐỘ RỘNG THỊ TRƯỜNG")
+    canvas.drawString(28*mm, H-111*mm,
+                      "CỔ PHIẾU & THỊ TRƯỜNG" if metadata.get("kind") == "ticker"
+                      else "ĐỘ RỘNG THỊ TRƯỜNG")
     canvas.setFont("VNBreadth", 11.8)
     canvas.setFillColor(colors.HexColor("#EEE0F7"))
     canvas.drawString(28*mm, H-128*mm, f'{metadata["code"]}   |   {metadata["date"]}')
     canvas.setStrokeColor(colors.HexColor("#AB7CC1"))
     canvas.line(28*mm, H-143*mm, W-28*mm, H-143*mm)
-    labels = [
+    labels = metadata.get("cover_metrics") or [
         ("ĐIỂM CHỈ SỐ", metadata["index"]),
         ("SO VỚI THAM CHIẾU", metadata["change"]),
         ("BREADTH RATIO", metadata["breadth"]),
@@ -439,7 +457,9 @@ def _executive(story, sty, context):
     index_change = _float(last.get("index_percent_change"))
     status, reason = intraday_alignment(index_change, a, d)
     _section(story, sty, "01  /  EXECUTIVE SUMMARY", "Nhận định điều hành",
-             "Toàn cảnh tại mốc quan sát cuối cùng đã lưu. Những diễn giải sau là kết quả đối chiếu quy tắc, không phải tín hiệu giao dịch.")
+             "VN-Breadth trả lời câu hỏi: khi chỉ số tăng hoặc giảm, "
+             "số lượng cổ phiếu tăng/giảm có cùng chiều không? "
+             "Phân tích từ dữ liệu NEO đã lưu, không phải khuyến nghị giao dịch.")
     _headline_cards(story, sty, [
         ("Điểm chỉ số", _fmt(last.get("index_value"))),
         ("Biến động", _signed(index_change, 2, "%")),
@@ -447,11 +467,17 @@ def _executive(story, sty, context):
         ("Net Breadth", _signed(net_breadth(a,d,n), 2, "%")),
     ])
     _breadth_bar(story, sty, a, d, n)
-    insight = market_explanation(last, len(rows))
-    _callout(story, sty, "TRẠNG THÁI: " + insight["label"].upper(),
-             insight["statement"],
+    editorial = market_story(rows, context["code"])
+    _callout(story, sty, "TRẠNG THÁI: " + editorial["label"].upper(),
+             editorial["meaning"],
              accent=ORANGE if status == "lech_pha" else VIOLET)
-    story.append(_p(insight["evidence"], sty, "small"))
+    story.append(_p(editorial["snapshot"], sty, "small"))
+    story.append(_p(
+        "Đây là trạng thái tại mốc cuối đã lưu; trước đó trong cùng phiên "
+        "vẫn có thể từng xuất hiện các đợt lệch pha khác.",
+        sty, "small",
+    ))
+    story.append(_p(editorial["episodes"], sty, "small"))
     if a is not None and d is not None:
         story.append(_p(
             f"Với {int(a)} mã tăng và {int(d)} mã giảm, chênh lệch A - D "
@@ -486,6 +512,100 @@ def _executive(story, sty, context):
         "chất lượng dữ liệu trước khi nhận định. Báo cáo không có mô hình dự báo lợi nhuận.",
         sty, "small"
     ))
+
+
+
+def _quick_brief(story, sty, context):
+    """Compact market brief using exactly the same rules as the website."""
+    rows, last = context["rows"], context["last"]
+    info = market_story(rows, context["code"])
+    a, d = _float(last.get("advances")), _float(last.get("declines"))
+    diff = a - d if a is not None and d is not None else None
+    _section(
+        story, sty, "01 / TÓM TẮT DỮ LIỆU ĐÃ LƯU",
+        "Chỉ số tăng, nhưng nhiều cổ phiếu có cùng tăng?",
+        "VN-Breadth giúp kiểm tra mức đồng thuận giữa biến động chỉ số "
+        "và số lượng cổ phiếu tăng/giảm. Báo cáo dùng bản tin NEO đã lưu, "
+        "không phải giá giao dịch trực tiếp hay khuyến nghị mua/bán.",
+    )
+    _headline_cards(story, sty, [
+        ("Điểm chỉ số", _fmt(last.get("index_value"))),
+        ("So với tham chiếu", _signed(last.get("index_percent_change"), 2, "%")),
+        ("Tỷ lệ mã tăng", _fmt(_breadth(last), 1, "%")),
+        ("A-D", _signed(diff, 0, " mã")),
+    ])
+    _callout(story, sty, "BẢN TIN CUỐI: " + info["label"], info["snapshot"])
+    story.append(_p(info["meaning"], sty))
+    story.append(_p("Trong phiên đã lưu", sty, "h"))
+    story.append(_p(info["session"], sty, "small"))
+    story.append(_p(info["episodes"], sty, "small"))
+    story.append(_p("Nên quan sát tiếp điều gì?", sty, "h"))
+    story.append(_p(info["watch"], sty, "small"))
+    story.append(_p(
+        "Website cho phép xem đồ thị, đối chiếu sau cảnh báo, tra cứu "
+        "các mã cổ phiếu đã nhận; Telegram là trợ lý đăng ký cảnh báo "
+        "và giải thích ngắn, không thay thế phân tích trên web.", sty, "small",
+    ))
+    source = last.get("source_ts") or last.get("minute_bucket") or "N/A"
+    story.append(_p(
+        f"Ngày phân tích {context['date']}; mốc nguồn cuối {source}; "
+        f"mẫu có {len(rows)} phút nguồn hợp lệ từ "
+        f"{context['stored_count']} bản ghi đã lưu. "
+        "Không tự lấp phút thiếu hoặc khẳng định mốc cuối là giá đóng cửa.",
+        sty, "small",
+    ))
+    _callout(story, sty, "GIỚI HẠN CẦN BIẾT",
+             info["caveat"], accent=ORANGE)
+
+
+def _ticker_detail(story, sty, context):
+    """Export the exact stock_story used by the web's single-stock view."""
+    code = context.get("selected_symbol")
+    records = context.get("stock_detail_rows") or []
+    _section(
+        story, sty, "PHẦN MỞ RỘNG / TRA CỨU CỔ PHIẾU",
+        "Một cổ phiếu trong bối cảnh thị trường",
+        "Số liệu chỉ từ những bản tin stockInfo NEO đã lưu. "
+        "Giá khớp gần nhất không mặc nhiên là giá đóng cửa chính thức; "
+        "các mốc 5 phút do VPS gom bản tin, không phải nến OHLC.",
+    )
+    if not code:
+        _callout(story, sty, "CHƯA CHỌN MÃ",
+                 "Vui lòng chọn mã thực sự có dữ liệu trên trang Báo cáo "
+                 "trước khi xuất PDF phân tích một cổ phiếu.", accent=ORANGE)
+        return
+    result = stock_story(code, records, context["rows"], context["code"])
+    if not result["available"]:
+        _callout(story, sty, "CHƯA CÓ DỮ LIỆU " + code,
+                 result["message"], accent=ORANGE)
+        return
+    _headline_cards(story, sty, [
+        ("Mã cổ phiếu", code),
+        ("Giá NEO gần nhất", _fmt(result["price"], 0) + " đ/CP"),
+        ("% so tham chiếu", _signed(result["change"], 2, "%")),
+        ("Mốc có bản tin", str(result["observations"])),
+    ])
+    story.append(_p("1. Giá và biến động ở bản tin cuối", sty, "h"))
+    story.append(_p(result["snapshot"], sty))
+    story.append(_p("2. So với " + context["code"], sty, "h"))
+    story.append(_p(result["comparison"], sty))
+    if result["observations"] >= 2:
+        obs = observed_stock_rows(records, code)
+        _line_chart(
+            story, sty, obs, "close_price",
+            "GIÁ NEO ĐÃ LƯU (ĐỒNG/CP) - KHÔNG PHẢI NẾN OHLC",
+            VIOLET, max_gap_minutes=10,
+        )
+        story.append(_p(
+            "Đồ thị ngắt đường khi cách nhau trên 10 phút hoặc qua nghỉ "
+            "trưa, theo cùng cách hiển thị trên website.", sty, "small"))
+    story.append(_p("3. Thanh khoản và giao dịch khối ngoại", sty, "h"))
+    story.append(_p(result["liquidity"], sty))
+    story.append(_p(result["foreign_text"], sty))
+    story.append(_p("4. Nhìn lại các mốc được ghi nhận", sty, "h"))
+    story.append(_p(result["evolution"], sty))
+    _callout(story, sty, "GIỚI HẠN CỦA " + code,
+             result["caveat"], accent=ORANGE)
 
 
 def _intraday(story, sty, context):
@@ -897,6 +1017,62 @@ def _comparison(story,sty,context):
         sty,"small"))
 
 
+
+def _pdf_stock_heatmap(story, sty, stock_items):
+    """Compact, labeled view matching web's equal-size, unweighted heatmap."""
+    observed = [
+        r for r in stock_items if r.get("_change") is not None
+        and clean_stock_symbol(str(r.get("symbol") or "")) is not None
+    ]
+    observed.sort(
+        key=lambda r: (abs(r["_change"]), str(r.get("symbol",""))),
+        reverse=True,
+    )
+    top = observed[:24]
+    if not top:
+        story.append(_p(
+            "Không có % biến động hợp lệ để dựng bản đồ các mã đã lưu.",
+            sty, "small",
+        ))
+        return
+    columns = 8
+    width = WIDTH / columns
+    height = 39
+    lines = (len(top) + columns - 1) // columns
+    canvas_height = height * lines + 28
+    picture = Drawing(WIDTH, canvas_height)
+    picture.add(String(
+        0, canvas_height - 9, "BẢN ĐỒ BIẾN ĐỘNG: CÁC MÃ NỔI BẬT TRONG MẪU",
+        fontName="VNBreadthBold", fontSize=8.5, fillColor=PURPLE,
+    ))
+    for i, row in enumerate(top):
+        x = (i % columns) * width
+        y = canvas_height - 18 - ((i // columns) + 1) * height
+        change = row["_change"]
+        shade = VIOLET if change > 0 else RED if change < 0 else MUTED
+        picture.add(Rect(
+            x + 1, y + 2, width - 3, height - 4,
+            fillColor=shade, strokeColor=WHITE, strokeWidth=.5,
+        ))
+        picture.add(String(
+            x + width / 2, y + 23, row["symbol"],
+            fontName="VNBreadthBold", fontSize=7.5,
+            fillColor=WHITE, textAnchor="middle",
+        ))
+        picture.add(String(
+            x + width / 2, y + 8, _signed(change, 1, "%"),
+            fontName="VNBreadth", fontSize=7.1,
+            fillColor=WHITE, textAnchor="middle",
+        ))
+    story.extend([picture, Spacer(1, 6)])
+    story.append(_p(
+        "Ô màu bằng nhau; chọn tối đa 24 mã có biến động tuyệt đối "
+        "lớn trong tập đã lưu. Màu tím: mã tăng; đỏ: mã giảm. "
+        "Không phản ánh vốn hóa, tỷ trọng hay toàn bộ cổ phiếu HOSE.",
+        sty, "small",
+    ))
+
+
 def _distribution(story,sty,context):
     stats=stock_distribution(context["stocks"])
     _section(story,sty,"08  /  STOCK DISTRIBUTION",
@@ -916,6 +1092,27 @@ def _distribution(story,sty,context):
         ("Trung vị % đổi",_signed(stats["median"],2,"%")),
     ])
     _mini_histogram(story,sty,stats["bins"])
+    _pdf_stock_heatmap(story,sty,stats["items"])
+    # Same observed-sample highlights as the Streamlit Stocks page.
+    leaders = (
+        ("Tăng mạnh nhất", stats["gainers"]),
+        ("Giảm mạnh nhất", stats["losers"]),
+    )
+    for name, items in leaders:
+        if items:
+            item = items[0]
+            story.append(_p(
+                f"{name} trong mẫu: {item['symbol']} "
+                f"({_signed(item['_change'],2,'%')} so tham chiếu).",
+                sty, "small",
+            ))
+    if stats["liquid"]:
+        leader = stats["liquid"][0]
+        story.append(_p(
+            f"Giá trị giao dịch lũy kế cao nhất trong mẫu: "
+            f"{leader['symbol']}, {_fmt(leader['_value']/1e9,2)} tỷ đồng.",
+            sty, "small",
+        ))
     if stats["valid_returns"]:
         negative_pct=100*stats["negative"]/stats["valid_returns"]
         story.append(_p(
@@ -1093,6 +1290,28 @@ def _method(story, sty, context):
              ("Lệch pha", "Dấu % thay đổi chỉ số ngược dấu A−D tại một mốc"),
              ("Độ phủ sơ bộ", "≥140 snapshot/chỉ số; đầu ≤09:30; cuối ≥14:45"),
            ], proportions=[.31,.69], cap=7)
+    group = context.get("membership", {}).get("group")
+    if group:
+        story.append(_p(
+            f"Phạm vi bảng cổ phiếu được chọn trên website: {group}. "
+            "Các xếp hạng và bản đồ màu chỉ áp dụng cho những mã trong nhóm "
+            "có bản tin NEO hợp lệ ngày này, không thay thế toàn sàn.",
+            sty, "small",
+        ))
+    story.append(_p(
+        "Vai trò các phần trong sản phẩm: website dùng để xem chỉ báo, "
+        "bản đồ nhiệt và tra cứu từng mã; Telegram Market Companion là "
+        "trợ lý nhận cảnh báo theo đăng ký, giải thích nhanh và dẫn về "
+        "website để kiểm chứng. PDF là ảnh chụp kết quả tại ngày/mốc "
+        "nguồn đã chọn, không phải báo cáo realtime.",
+        sty, "small",
+    ))
+    story.append(_p(
+        "Báo cáo không sử dụng MA Participation vì chưa có đủ 20/50/200 "
+        "phiên giá đóng cửa lịch sử thật cho từng mã. "
+        "Không tự lấy dữ liệu 5 phút thay cho giá đóng cửa theo ngày.",
+        sty, "small",
+    ))
     story.append(_p("Quy tắc đọc kết quả", sty, "h"))
     story.append(_p(
         "1. Trạng thái thị trường là đối chiếu dấu chỉ số và độ rộng, "
@@ -1118,7 +1337,8 @@ def _method(story, sty, context):
 
 def build_premium_pdf_report(*, section, index_code, trading_date,
                              index_rows, history_rows, stock_rows, membership=None,
-                             compare_rows=None, event_rows=None):
+                             compare_rows=None, event_rows=None,
+                             selected_symbol=None, stock_detail_rows=None):
     """Return branded PDF bytes for the full report or a selected section."""
     if section not in SUBTITLES:
         raise ValueError("Unknown report section")
@@ -1126,8 +1346,18 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         raise ValueError("Unsupported index")
     if not index_rows:
         raise ValueError("Chưa có quan sát chỉ số để lập báo cáo")
+    if selected_symbol is not None and clean_stock_symbol(selected_symbol) != selected_symbol:
+        raise ValueError("Invalid selected stock symbol")
     _fonts()
-    stored_rows = _observations(index_rows)
+    # Match exactly the day and index chosen by the website, even if a caller
+    # accidentally supplies mixed-index records. Legacy callers without an
+    # index_code/trading_date field still work.
+    eligible_rows = [
+        r for r in index_rows
+        if r.get("index_code", index_code) == index_code
+        and str(r.get("trading_date") or str(r.get("minute_bucket",""))[:10]) == trading_date
+    ]
+    stored_rows = _observations(eligible_rows)
     rows = _analysis_observations(stored_rows)
     if not rows:
         raise ValueError("Không có phút quan sát hợp lệ trong khung phiên để lập báo cáo")
@@ -1137,22 +1367,53 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     diff = (int(_float(last.get("advances"))-_float(last.get("declines")))
             if None not in (_float(last.get("advances")),_float(last.get("declines")))
             else None)
+    chosen_stock_rows = [
+        row for row in (stock_detail_rows or [])
+        if (selected_symbol is not None
+            and row.get("symbol") == selected_symbol
+            and str(row.get("observed_date") or
+                    str(row.get("minute_bucket",""))[:10]) == trading_date)
+    ]
     cover_data = {
-        "code": index_code, "date": trading_date,
+        "code": (f"{selected_symbol} / {index_code}"
+                 if section == "ticker" and selected_symbol else index_code),
+        "date": trading_date, "kind": section,
         "tag": SUBTITLES[section],
         "index": _fmt(last.get("index_value")),
         "change": _signed(last.get("index_percent_change"),2,"%"),
         "breadth": _fmt(_breadth(last),1,"%"),
         "diff": f"{diff:+,d}" if diff is not None else "N/A",
     }
+    if section == "ticker":
+        if selected_symbol:
+            summary = stock_story(selected_symbol, chosen_stock_rows, rows, index_code)
+            cover_data["cover_metrics"] = [
+                ("MÃ CỔ PHIẾU", selected_symbol),
+                ("GIÁ NEO GẦN NHẤT",
+                 _fmt(summary["price"],0) if summary["available"] else "N/A"),
+                ("% SO THAM CHIẾU",
+                 _signed(summary["change"],2,"%") if summary["available"] else "N/A"),
+                ("MỐC CỔ PHIẾU CÓ BẢN TIN",
+                 str(summary["observations"]) if summary["available"] else "0"),
+            ]
+        else:
+            cover_data["cover_metrics"] = [
+                ("MÃ CỔ PHIẾU", "N/A"),
+                ("GIÁ NEO GẦN NHẤT", "N/A"),
+                ("% SO THAM CHIẾU", "N/A"),
+                ("MỐC CỔ PHIẾU CÓ BẢN TIN", "0"),
+            ]
     context = {
-        "rows":rows,"last":last,"date":trading_date,"history":history,
+        "rows":rows,"last":last,"date":trading_date,"code":index_code,
+        "history":history,
         "complete":complete,"stocks":stock_rows,"membership":membership or {},
         "diag":diag,
         "stored_count":len(stored_rows),
         "excluded_count":len(stored_rows)-len(rows),
         "compare_rows": list(compare_rows or []),
         "event_rows": list(event_rows or []),
+        "selected_symbol": selected_symbol,
+        "stock_detail_rows": chosen_stock_rows,
     }
     stream = BytesIO()
     doc = SimpleDocTemplate(
@@ -1165,6 +1426,8 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     sty = _styles()
     story = [Spacer(1, 1), PageBreak()]
     steps = []
+    if section == "brief":
+        steps.append(_quick_brief)
     if section in ("full", "overview"):
         steps.append(_executive)
     if section in ("full", "indicators"):
@@ -1183,7 +1446,10 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         steps.append(_event_audit)
     if section in ("full", "quality"):
         steps.append(_quality_deep)
-    steps.append(_method)
+    if section == "ticker" or (section == "full" and selected_symbol):
+        steps.append(_ticker_detail)
+    if section != "brief":
+        steps.append(_method)
     for i, step in enumerate(steps):
         if i:
             story.append(PageBreak())
