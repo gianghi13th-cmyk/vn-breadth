@@ -61,7 +61,7 @@ class ProductFeaturesTests(TestCase):
         data=investigate_events(rows,horizons=(10,))
         self.assertEqual(len(data),1)
         self.assertEqual(data[0]["source_points"],2)
-        self.assertEqual(data[0]["breadth_start"],(10/30)*100)
+        self.assertAlmostEqual(data[0]["breadth_start"],(10/30)*100)
         self.assertEqual(data[0]["followups"][10]["checked_at"],"09:10")
         self.assertTrue(data[0]["followups"][10]["observed"])
 
