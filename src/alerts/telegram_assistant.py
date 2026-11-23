@@ -518,15 +518,22 @@ DEEP_START = {
 
 
 def welcome_with_context(target, reader, cache, now):
-    """Single bounded HTML reply: welcome stays first and shortcut is actionable."""
+    """Welcome + safe meaningful excerpt, fitting Telegram's HTML limit."""
     if target not in DEEP_START:
         return WELCOME
     label, generate = DEEP_START[target]
-    snippet = generate(reader, cache, now)[:1050]
-    # Escaping prevents user-defined RSS titles from injecting Telegram HTML.
-    body = f"\n\n📍 <b>TỪ WEBSITE: {label}</b>\n{html_escape(snippet)}"
-    answer = WELCOME + body
-    return answer if len(answer) < 3900 else WELCOME
+    header = f"\n\n📍 <b>TỪ WEBSITE: {label}</b>\n"
+    budget = 3800 - len(WELCOME) - len(header)
+    if budget < 40:
+        return WELCOME
+    raw = generate(reader, cache, now)[:1200]
+    snippet = html_escape(raw)
+    # Re-escape from the original string at each step so HTML entities are
+    # never cut in half (especially headlines containing '<' and '&').
+    while len(snippet) > budget and raw:
+        raw = raw[:-max(1, min(80, len(raw)//5))]
+        snippet = html_escape(raw)
+    return WELCOME + header + snippet if snippet else WELCOME
 
 
 HELP = (
