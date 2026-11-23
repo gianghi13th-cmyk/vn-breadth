@@ -273,3 +273,35 @@ invented interpolation. If chart rendering is unavailable, text remains
 usable and server logs identify the missing dependency.
 
 See docs/INVESTIGATION_NEWS_ALERTS.md section 10 for detailed notes.
+
+## Near-realtime verification versus archived market data
+
+The NEO WebSocket collector is an always-on background systemd service
+vn-breadth-ws.service, designed to subscribe during the trading observation
+window and persist the latest source snapshot about every 10 seconds.
+The Streamlit dashboard uses a 30-second fragment refresh; Telegram bot
+queries persisted SQLite on each message. These are near-realtime views
+of received source data, **not guaranteed tick-by-tick exchange feeds**.
+
+Both web and Telegram /status now distinguish: recently saved observations
+during a market session, stale in-session data, lunch and off-session hours.
+The latest snapshot at 15:05 viewed at 21:21 is not evidence of a broken
+WebSocket: outside trading hours no new intraday updates are expected.
+
+To **verify** collection on VPS while the market is actually trading:
+
+    systemctl is-active vn-breadth-ws.service
+    sudo journalctl -u vn-breadth-ws.service --since '15 minutes ago' -l --no-pager
+
+Look for WSS connected, SCHEMA SYNC OK, Saved batches (index > 0),
+and check newer source_ts/received_at values in data/vn_breadth.db.
+An active service by itself does NOT establish a working socket or live
+subscription; session freshness, logs and a moving SQLite source timestamp
+are needed to demonstrate receiving data. When the exchange is closed,
+use stored timestamps and logs from the active session, not stale-time
+alarms relative to 21:00.
+
+Real-time requirement caveat: this design documents WebSocket ingestion,
+near-real-time persistence and refresh, but not direct tick-by-tick display.
+Match the lecturer's exact acceptable latency and proof requirements before
+claiming full realtime compliance.

@@ -32,6 +32,7 @@ from src.analytics.ws_breadth_analysis import ad_difference, finite
 from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT, market_state
 from src.analytics.ws_product_features import market_health, market_minutes
 from src.analytics.ws_editorial_insights import market_story
+from src.analytics.ws_realtime_status import source_freshness, source_age_label, observation_phase
 from src.alerts.telegram_chart import render_market_png, send_market_photo
 from src.news.rss_context import fetch_headlines
 from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
@@ -473,15 +474,46 @@ def quality_message(reader, now):
 
 
 def status_message(reader, now):
-    parts = ["VN-Breadth | Trạng thái dữ liệu được lưu (không phải server uptime)"]
+    """Explain real-time collection vs freshness of saved data, including off-hours."""
+    now=now.astimezone(TZ)
+    phase=observation_phase(now)
+    phase_name={
+        "watching":"Đang trong khung quan sát thị trường",
+        "lunch":"Giờ nghỉ trưa",
+        "off_session":"Ngoài khung quan sát thị trường",
+    }[phase]
+    parts=[
+        "VN-Breadth | Kiểm tra dữ liệu thị trường gần nhất",
+        f"Kiểm tra lúc {now:%d/%m/%Y %H:%M} (giờ Việt Nam). "
+        f"Trạng thái theo giờ: {phase_name}.",
+    ]
     for code in INDICES:
         date, rows, raw = reader(code, now)
         if not rows:
-            parts.append(_data_unavailable(code))
-        else:
-            parts.append(_source_line(date, rows[-1], rows, raw, now)
-                         .replace("Nguồn:",f"{code} · Nguồn:",1))
-    parts.append("Bot không truy cập trực tiếp sàn hoặc bảo đảm dữ liệu realtime.")
+            parts.append(f"{code}: Chưa có dữ liệu nguồn hợp lệ trong SQLite.")
+            continue
+        last=rows[-1]
+        status=source_freshness(last,now)
+        parts.append(
+            f"{code}: {status['title']}\n"
+            f"Bản tin nguồn gần nhất: {status['source_label']}; "
+            f"{source_age_label(status)}.\n"
+            f"{len(rows)} phút nguồn hợp lệ / {raw} bản ghi đã lưu.\n"
+            +status["detail"]
+        )
+    parts.append(
+        "CÁCH HỆ THỐNG CẬP NHẬT: nguồn NEO truyền qua WebSocket đến "
+        "bộ thu thập trên VPS; dữ liệu được ghi vào SQLite khoảng 10 giây/lần. "
+        "Khi bạn gõ lệnh, bot đọc dữ liệu mới nhất đã lưu. "
+        "Website làm mới khoảng 30 giây/lần."
+    )
+    parts.append(
+        "LƯU Ý: bản tin mới trong SQLite không phải bằng chứng kết nối "
+        "WebSocket còn hoạt động; đây không phải server uptime. "
+        "Quản trị viên kiểm tra: systemctl status vn-breadth-ws.service "
+        "và journalctl -u vn-breadth-ws.service. "
+        "Ngoài giờ giao dịch không kỳ vọng có giá mới liên tục."
+    )
     return "\n\n".join(parts)
 
 
