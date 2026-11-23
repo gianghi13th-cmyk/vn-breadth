@@ -170,16 +170,15 @@ Một số kiểm thử có thể cần cấu hình và thư viện ngoài. Khi 
 đường qua giờ nghỉ trưa/gap; thẻ Market Breadth Health giải thích bằng số liệu;
 màn hình điều tra một đợt lệch pha với hậu kiểm +10/+15/+30 phút;
 trang RSS tin tức có nguồn và mốc công bố; Telegram notifier tự chọn bật
-và chống gửi lặp; phân tích tỷ lệ cổ phiếu trên MA20/50/200/phân ngành chỉ
-khi có CSV giá đóng cửa lịch sử thật.
+và chống gửi lặp.
 
-Các trang mới: Investigation ở nhóm Kiểm chứng, MA và phân ngành ở Phân tích,
-Tin tức ở thanh điều hướng chính. RSS không lưu bài và ảnh xuống đĩa.
-Telegram không được kích hoạt chỉ nhờ cập nhật GitHub; người vận hành phải
-cấu hình token/chat ID và bật timer. Không có token, hệ thống không gửi tin.
-MA sẽ hiển thị trạng thái **chưa có dữ liệu** nếu chưa nạp lịch sử hợp lệ;
-không dùng giá mô phỏng. Mọi cảnh báo dựa trên quan sát đã lưu, không dự báo
-hoặc xác nhận nguyên nhân từ tin tức.
+Mục MA Participation đã được bỏ khỏi website vì dự án chưa có giá đóng cửa
+theo ngày đủ 20/50/200 phiên cho từng mã. Hàm tính toán MA thuần chỉ còn
+lưu để tương thích và kiểm thử nội bộ; không hiện trong menu.
+Các trang đang dùng dữ liệu NEO đã lưu: độ rộng, so sánh chỉ số, tra cứu
+cổ phiếu, hậu kiểm sự kiện, tin RSS có nguồn, kiểm chứng dữ liệu và PDF.
+Telegram phát cảnh báo cho người tự đăng ký khi dịch vụ hoạt động.
+Tín hiệu chỉ mang tính mô tả, không phải dự báo hoặc khuyến nghị giao dịch.
 
 Hướng dẫn triển khai, cấu hình bảo mật và kiểm thử:
 [docs/INVESTIGATION_NEWS_ALERTS.md](docs/INVESTIGATION_NEWS_ALERTS.md).
@@ -357,3 +356,25 @@ cannot verify live Bot API, source data, email/IP/data-redistribution rights.
 
 Do not grant unbounded notification subscriptions or expose NEO credentials.
 Confirm the market-data redistribution license before promoting a public bot.
+
+## Trang chủ tập trung vào vấn đề và lợi ích
+
+VN-Breadth giúp kiểm tra chỉ số tăng/giảm có đi cùng số mã tăng/giảm hay
+không, thay vì chỉ hiển thị bảng giá. Trang chủ giải thích ngắn gọn cho
+nhà đầu tư cá nhân và người học tài chính; điều hướng đến Tổng quan,
+Cổ phiếu, Kiểm chứng, Chất lượng dữ liệu và Telegram Companion.
+
+Trang chủ giờ có bảng điểm nhấn riêng cho VNINDEX và VN30 của phiên gần
+nhất đã lưu từ NEO. Các mốc nguồn, số mã tăng/giảm và trạng thái được
+tính từ SQLite, không lấy báo giá giả hay tự nhận là realtime.
+
+Bản đồ nhiệt cổ phiếu đang có được cải thiện: hiển thị mã cùng % biến
+động trên ô, xếp hạng cổ phiếu tăng/giảm và giá trị giao dịch lũy kế
+cao nhất trong **mẫu đã thu**, cùng công cụ mở thẳng tra cứu mã.
+Không suy diễn rằng ô bằng nhau tương ứng vốn hóa hoặc rằng mẫu là
+toàn bộ cổ phiếu HOSE.
+
+Liên kết cũ đến MA Participation chuyển sang trang phân tích lịch sử
+để người dùng không gặp trang trống. Chức năng cốt lõi không đòi hỏi
+có file lịch sử MA hoặc nguồn giá khác ngoài dữ liệu thu thập.
+
