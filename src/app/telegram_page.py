@@ -86,6 +86,10 @@ def render_telegram_page():
          "Tỷ lệ tăng/giảm, trạng thái đồng thuận/lệch pha, số mốc."),
         ("📊 Độ rộng VN30", "breadth_vn30",
          "Đánh giá độ rộng VN30 độc lập, không lấy số liệu thay thế."),
+        ("📉 Biểu đồ VNINDEX", "chart",
+         "Hình chỉ số so tham chiếu và tỷ lệ mã tăng theo thời gian."),
+        ("📉 Biểu đồ VN30", "chart_vn30",
+         "Hai đường diễn biến VN30; ngắt nét khi thiếu phút dữ liệu."),
         ("🔎 So sánh VNINDEX × VN30", "compare",
          "Chỉ đối chiếu ở các phút nguồn hai rổ cùng được quan sát."),
         ("🚨 Nhật ký lệch pha", "alerts",
@@ -118,7 +122,8 @@ def render_telegram_page():
         st.markdown("**Tra cứu chủ động**")
         st.write(
             "Các lệnh /market, /breadth, /compare, /alerts, /quality, "
-            "/status và /news đọc dữ liệu lưu trữ/RSS khi bạn yêu cầu. "
+            "/chart, /status và /news đọc dữ liệu lưu trữ/RSS khi bạn yêu cầu. "
+            "Lệnh /breadth và /alerts gửi thêm ảnh biểu đồ khi hệ thống vẽ được. "
             "Để xem trợ giúp trên Telegram, gửi /start hoặc /help."
         )
     with b:

@@ -134,13 +134,16 @@ class TelegramAssistantTests(TestCase):
         buttons=sum(keyboard["keyboard"],[])
         self.assertEqual(set(buttons),{
             "/market","/breadth VNINDEX","/breadth VN30",
-            "/alerts VNINDEX","/alerts VN30","/news","/compare","/quality",
+            "/alerts VNINDEX","/alerts VN30",
+            "/chart VNINDEX","/chart VN30","/news","/compare","/quality",
             "/status","/website","/help","/start"
         })
         self.assertEqual(keyboard["keyboard"][0],
                          ["/breadth VNINDEX", "/breadth VN30"])
         self.assertEqual(keyboard["keyboard"][1],
                          ["/alerts VNINDEX", "/alerts VN30"])
+        self.assertEqual(keyboard["keyboard"][2],
+                         ["/chart VNINDEX", "/chart VN30"])
         self.assertIn("VNINDEX", command_response("/breadth VNINDEX",reader,FakeCache(),NOW))
         self.assertIn("VN30", command_response("/alerts VN30",reader,FakeCache(),NOW))
         self.assertIn("BẢNG LỆNH", WELCOME)

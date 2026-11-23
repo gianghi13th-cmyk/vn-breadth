@@ -29,8 +29,10 @@ from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from src.analytics.ws_breadth_analysis import ad_difference, finite
-from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
+from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT, market_state
 from src.analytics.ws_product_features import market_health, market_minutes
+from src.analytics.ws_editorial_insights import market_story
+from src.alerts.telegram_chart import render_market_png, send_market_photo
 from src.news.rss_context import fetch_headlines
 from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
 from src.alerts.telegram_access import public_private_message, RequestLimiter
@@ -48,6 +50,7 @@ COMMANDS = (
     ("market", "Tóm tắt VNINDEX và VN30"),
     ("breadth", "Độ rộng thị trường và trạng thái"),
     ("alerts", "Các đợt lệch pha đã ghi nhận"),
+    ("chart", "Biểu đồ chỉ số và độ rộng VNINDEX/VN30"),
     ("news", "Tiêu đề và nguồn tin RSS gần đây"),
     ("compare", "So sánh hai chỉ số theo phút chung"),
     ("quality", "Kiểm tra độ phủ dữ liệu nguồn"),
@@ -83,6 +86,10 @@ Bạn có thể chọn trực tiếp một trong hai nút VNINDEX hoặc VN30 tr
 
 🚨 <b>/alerts VNINDEX</b> | <b>/alerts VN30</b> — Nhật ký lệch pha theo chỉ số
 Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 mốc quan sát liên tiếp.
+
+📉 <b>/chart VNINDEX</b> | <b>/chart VN30</b> — Biểu đồ ngay trong chat
+Xem 2 đường diễn biến: phần trăm biến động chỉ số và tỷ lệ mã tăng theo phút lưu được.
+Bấm /market sẽ nhận biểu đồ của cả hai chỉ số; /breadth và /alerts gửi kèm biểu đồ của chỉ số được chọn nếu dữ liệu có sẵn.
 
 📰 <b>/news</b> — Tin tức thị trường
 Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
@@ -122,6 +129,7 @@ def welcome_keyboard():
         "keyboard": [
             ["/breadth VNINDEX", "/breadth VN30"],
             ["/alerts VNINDEX", "/alerts VN30"],
+            ["/chart VNINDEX", "/chart VN30"],
             ["/market", "/compare"],
             ["/news", "/quality"],
             ["/status", "/website"],
@@ -229,7 +237,7 @@ def _data_unavailable(code):
 
 
 def market_message(reader, now):
-    parts = ["VN-Breadth | Tóm tắt thị trường từ dữ liệu đã lưu"]
+    parts = ["VN-Breadth | Tổng quan thị trường từ dữ liệu đã lưu"]
     for code in INDICES:
         date, rows, raw_count = reader(code, now)
         if not rows:
@@ -240,6 +248,7 @@ def market_message(reader, now):
         a = _integer(row.get("advances"))
         d = _integer(row.get("declines"))
         flat = _integer(row.get("no_change"))
+        story = market_story(rows,code)
         parts.append(
             f"{code}: {_number(row.get('index_value'))} điểm | "
             f"{_number(row.get('index_percent_change'), signed=True)}%\n"
@@ -247,9 +256,12 @@ def market_message(reader, now):
             f"Breadth: {_number(health['last_breadth'],1)}% | "
             f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\n"
             f"Trạng thái: {STATE_NAMES[health['last_state']]}\n"
-            + _source_line(date, row, rows, raw_count, now)
+            + _source_line(date, row, rows, raw_count, now) + "\n"
+            + "NHẬN ĐỊNH: " + story["meaning"] + "\n"
+            + "DIỄN BIẾN: " + story["session"]
         )
-    parts.append("Dữ liệu ghi nhận từ NEO, có thể trễ. Không phải bảng giá trực tiếp hay khuyến nghị đầu tư.")
+    parts.append("Lưu ý: điểm số và phân tích chỉ dựa trên bản tin NEO đã lưu, có thể trễ. "
+                 "Đồng thuận hoặc lệch pha không phải tín hiệu mua/bán.")
     return "\n\n".join(parts)
 
 
@@ -259,6 +271,7 @@ def breadth_message(reader, now, code="VNINDEX"):
         return _data_unavailable(code)
     row = rows[-1]
     health = market_health(rows)
+    story = market_story(rows,code)
     return (
         f"VN-Breadth | {code} · Độ rộng thị trường\n"
         f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\n"
@@ -268,7 +281,12 @@ def breadth_message(reader, now, code="VNINDEX"):
         f"{_number(health['mean_breadth'],1)}%\n"
         f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\n"
         f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\n"
-        f"{_source_line(date,row,rows,raw_count,now)}\n"
+        f"{_source_line(date,row,rows,raw_count,now)}\n\n"
+        "1. ĐỌC NHANH BẢN TIN\n" + story["snapshot"] + "\n\n"
+        "2. HIỂU DIỄN BIẾN\n" + story["meaning"] + "\n\n"
+        "3. NHÌN LẠI PHIÊN\n" + story["session"] + "\n\n"
+        "4. LỆCH PHA ĐÁNG CHÚ Ý\n" + story["episodes"] + "\n\n"
+        "5. CẦN XEM THÊM\n" + story["watch"] + "\n"
         "Số mốc không phải số phút liên tục; đây là thống kê mô tả, không dự báo."
     )
 
@@ -285,15 +303,37 @@ def alerts_message(reader, now, code="VNINDEX"):
     else:
         parts = []
         for e in episodes[-5:][::-1]:
+            # Explain each actual episode in market language and evidence.
+            movement = ""
+            if e["first_index"] is not None and e["last_index"] is not None:
+                delta = e["last_index"] - e["first_index"]
+                movement = (f" Trong hai mốc đầu/cuối đợt, chỉ số "
+                            f"thay đổi {delta:+.2f} điểm.")
+            intro = (
+                "Chỉ số vẫn trên tham chiếu nhưng mã giảm chiếm nhiều hơn; "
+                "mức tăng chưa được đa số cổ phiếu ủng hộ."
+                if e["state"] == "up_divergent" else
+                "Chỉ số dưới tham chiếu nhưng mã tăng nhiều hơn mã giảm; "
+                "điểm số chưa phản ánh cùng chiều với phần lớn mã."
+            )
+            first_ratio = e.get("first_breadth")
+            opening = (f" Độ rộng đầu đợt {first_ratio:.1f}%."
+                       if first_ratio is not None else "")
             parts.append(
                 f"• {e['start_dt']:%H:%M}–{e['end_dt']:%H:%M}: "
                 f"{e['label']} · {e['points']} mốc · "
-                f"độ trải {e['span_minutes']:g} phút"
+                f"độ trải {e['span_minutes']:g} phút\n"
+                f"  → {intro}{opening}{movement}"
             )
         details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
+    story=market_story(rows,code)
     return (
         header + details + "\n"
-        + _source_line(date, rows[-1], rows, raw_count, now) + "\n"
+        + _source_line(date, rows[-1], rows, raw_count, now) + "\n\n"
+        + "NHẬN ĐỊNH THỊ TRƯỜNG\n" + story["meaning"] + "\n\n"
+        + "TỔNG HỢP TRONG PHIÊN\n" + story["session"] + "\n\n"
+        + "GIẢI THÍCH CÁC ĐỢT LỆCH PHA\n" + story["episodes"] + "\n\n"
+        + "NHÀ ĐẦU TƯ NÊN KIỂM TRA THÊM\n" + story["watch"] + "\n"
         "Nhật ký tín hiệu, không phải lịch sử thông báo đã gửi. "
         "Độ trải giữa hai mốc không chứng minh tín hiệu kéo dài liên tục."
     )
@@ -361,12 +401,37 @@ def compare_message(reader, now):
         )
     day = datetime.fromisoformat(stamp).astimezone(TZ)
     status = " (phiên trước)" if day.date() < now.date() else ""
+    state_a, state_b = market_state(a), market_state(b)
+    ratio_a = market_health([a])["last_breadth"]
+    ratio_b = market_health([b])["last_breadth"]
+    reading = (
+        f"Ở cùng mốc {day:%H:%M}, VNINDEX: {STATE_NAMES[state_a]}; "
+        f"VN30: {STATE_NAMES[state_b]}. "
+    )
+    if ratio_a is not None and ratio_b is not None:
+        if ratio_a > ratio_b:
+            reading += (
+                f"Tỷ lệ mã tăng của VNINDEX cao hơn VN30 "
+                f"{ratio_a-ratio_b:.1f} điểm phần trăm. "
+            )
+        elif ratio_a < ratio_b:
+            reading += (
+                f"Tỷ lệ mã tăng của VN30 cao hơn VNINDEX "
+                f"{ratio_b-ratio_a:.1f} điểm phần trăm. "
+            )
+        else:
+            reading += "Hai rổ có tỷ lệ mã tăng bằng nhau tại mốc này. "
+    reading += (
+        "Đây là so sánh mức lan tỏa giữa hai rổ cổ phiếu, "
+        "không phải so sánh lợi nhuận, khuyến nghị hay sức mạnh dòng tiền."
+    )
     return (
         "VN-Breadth | So sánh chỉ số cùng phút nguồn\n"
         + summary("VNINDEX", a) + "\n" + summary("VN30", b) + "\n"
         f"Mốc chung gần nhất: {day:%d/%m/%Y %H:%M}{status}\n"
         f"Phút quan sát được ghép cặp: {len(paired)} "
-        f"(VNINDEX {len(left)} / VN30 {len(right)} phút nguồn riêng).\n"
+        f"(VNINDEX {len(left)} / VN30 {len(right)} phút nguồn riêng).\n\n"
+        "PHÂN TÍCH SỰ KHÁC BIỆT\n" + reading + "\n\n"
         "Mức thay đổi % là so với tham chiếu của từng chỉ số, "
         "không phải chênh lệch hiệu suất giữa hai danh mục; "
         "không giả định hai phút chưa ghép có dữ liệu."
@@ -395,7 +460,10 @@ def quality_message(reader, now):
             f"Phút nguồn hợp lệ: {len(rows)} | Tổng bản ghi: {raw_count}\n"
             f"Ngoài khung hoặc lặp phút: {invalid}\n"
             f"Khoảng cách giữa 2 mốc cùng buổi >5 phút: {gap_count}\n"
-            f"Mốc đầu/cuối: {stamps[0]:%H:%M}–{stamps[-1]:%H:%M}"
+            f"Mốc đầu/cuối: {stamps[0]:%H:%M}–{stamps[-1]:%H:%M}\n"
+            "Giải thích: bản tin có khoảng trống không đồng nghĩa thị trường "
+            "đứng yên trong khoảng đó. Khi phân tích độ rộng, VN-Breadth chỉ "
+            "dùng các phút thật sự ghi nhận và không tự điền giá thiếu."
         )
     lines.append(
         "Đây là số bản ghi quan sát, không phải kiểm định đầy đủ "
@@ -437,6 +505,10 @@ DEEP_START = {
     "breadth_vn30": ("ĐỘ RỘNG VN30", lambda reader,cache,now:breadth_message(reader,now,"VN30")),
     "alerts": ("NHẬT KÝ LỆCH PHA", lambda reader,cache,now:alerts_message(reader,now)),
     "alerts_vn30": ("LỆCH PHA VN30", lambda reader,cache,now:alerts_message(reader,now,"VN30")),
+    "chart": ("BIỂU ĐỒ VNINDEX", lambda reader,cache,now:
+              "Bot sẽ gửi biểu đồ VNINDEX theo mốc nguồn được lưu."),
+    "chart_vn30": ("BIỂU ĐỒ VN30", lambda reader,cache,now:
+                   "Bot sẽ gửi biểu đồ VN30 theo mốc nguồn được lưu."),
     "news": ("TIN RSS MỚI", lambda reader,cache,now:news_message(cache)),
     "compare": ("SO SÁNH HAI RỔ", lambda reader,cache,now:compare_message(reader,now)),
     "quality": ("CHẤT LƯỢNG DỮ LIỆU", lambda reader,cache,now:quality_message(reader,now)),
@@ -446,15 +518,22 @@ DEEP_START = {
 
 
 def welcome_with_context(target, reader, cache, now):
-    """Single bounded HTML reply: welcome stays first and shortcut is actionable."""
+    """Welcome + safe meaningful excerpt, fitting Telegram's HTML limit."""
     if target not in DEEP_START:
         return WELCOME
     label, generate = DEEP_START[target]
-    snippet = generate(reader, cache, now)[:1050]
-    # Escaping prevents user-defined RSS titles from injecting Telegram HTML.
-    body = f"\n\n📍 <b>TỪ WEBSITE: {label}</b>\n{html_escape(snippet)}"
-    answer = WELCOME + body
-    return answer if len(answer) < 3900 else WELCOME
+    header = f"\n\n📍 <b>TỪ WEBSITE: {label}</b>\n"
+    budget = 3800 - len(WELCOME) - len(header)
+    if budget < 40:
+        return WELCOME
+    raw = generate(reader, cache, now)[:1200]
+    snippet = html_escape(raw)
+    # Re-escape from the original string at each step so HTML entities are
+    # never cut in half (especially headlines containing '<' and '&').
+    while len(snippet) > budget and raw:
+        raw = raw[:-max(1, min(80, len(raw)//5))]
+        snippet = html_escape(raw)
+    return WELCOME + header + snippet if snippet else WELCOME
 
 
 HELP = (
@@ -462,6 +541,7 @@ HELP = (
     "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
     "/breadth VNINDEX hoặc /breadth VN30 — phân tích độ rộng từng chỉ số\n"
     "/alerts VNINDEX hoặc /alerts VN30 — nhật ký lệch pha từng chỉ số\n"
+    "/chart VNINDEX hoặc /chart VN30 — đồ thị gửi ảnh trong chat\n"
     "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
     "/compare — đối chiếu VNINDEX/VN30 ở phút chung\n"
     "/quality — thống kê độ phủ từng chỉ số\n"
@@ -487,10 +567,19 @@ def command_response(text, reader, cache, now):
         return HELP
     if command == "market":
         return HELP if args else market_message(reader, now)
-    if command in ("breadth", "alerts"):
+    if command in ("breadth", "alerts", "chart"):
         code = args.upper() if args else "VNINDEX"
         if code not in INDICES:
             return f"Cú pháp: /{command} VNINDEX hoặc /{command} VN30"
+        if command == "chart":
+            date, rows, raw_count = reader(code,now)
+            return (
+                f"VN-Breadth | Biểu đồ {code}\n"
+                + (_source_line(date,rows[-1],rows,raw_count,now)
+                   if rows else _data_unavailable(code)) + "\n"
+                "Nếu có đủ dữ liệu và thư viện vẽ ảnh, biểu đồ hai phần sẽ được "
+                "gửi ngay sau tin nhắn này. Đường bị ngắt khi cách nguồn >5 phút."
+            )
         return (breadth_message(reader, now, code)
                 if command == "breadth" else alerts_message(reader, now, code))
     if command in ("compare", "quality", "status", "website"):
@@ -555,7 +644,7 @@ class OffsetStore:
 
 def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                    cache, now=None, first_started_at=None, public_mode=False,
-                   limiter=None):
+                   limiter=None, send_chart=None):
     """Acknowledge only processed updates; public replies go to their own chat.
 
     Public sender validation is separate from legacy authorized_message so
@@ -603,6 +692,37 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 break
             if delivered is True:
                 count += 1
+                # Best-effort chart is additional to the substantive text.
+                # Failed photo uploads never erase a successful text response.
+                if send_chart is not None:
+                    match = re.fullmatch(
+                        r"/(?:breadth|alerts|chart)(?:@[A-Za-z0-9_]+)?"
+                        r"(?:\s+(VNINDEX|VN30))?",
+                        command.strip(),re.IGNORECASE,
+                    )
+                    deep_target = re.fullmatch(
+                        r"/start(?:@[A-Za-z0-9_]+)?\s+(chart|chart_vn30)",
+                        command.strip(),re.IGNORECASE,
+                    )
+                    market_command = re.fullmatch(
+                        r"/market(?:@[A-Za-z0-9_]+)?",
+                        command.strip(), re.IGNORECASE,
+                    )
+                    if market_command:
+                        codes = ("VNINDEX","VN30")
+                    elif match:
+                        codes = ((match.group(1) or "VNINDEX").upper(),)
+                    elif deep_target:
+                        codes = ("VN30" if deep_target.group(1).lower()
+                                 == "chart_vn30" else "VNINDEX",)
+                    else:
+                        codes = ()
+                    for code in codes:
+                        try:
+                            send_chart(code,recipient=recipient)
+                        except Exception as exc:
+                            LOG.warning("Telegram chart tạm lỗi: %s",
+                                        type(exc).__name__)
             # Permanent 400/403 response => acknowledge and continue to others.
         cursor.save(update_id)
     return count
@@ -636,6 +756,21 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                 raise ValueError("Missing recipient in public mode")
             return send_assistant_message(token, recipient, message)
         return send_assistant_message(token, chat_id, message)
+
+    def send_chart(code, *, recipient):
+        # Public chats MUST use exactly the authenticated sender's chat ID.
+        target = recipient if is_public else chat_id
+        date, rows, raw_count = reader(code,datetime.now(TZ))
+        if not rows:
+            return None
+        try:
+            png = render_market_png(rows,code)
+        except ImportError:
+            LOG.warning("Không có Pillow để vẽ biểu đồ Telegram.")
+            return None
+        if png is not None:
+            return send_market_photo(token,target,code,png)
+        return None
 
     try:
         try:
@@ -689,6 +824,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                     send=send, reader=reader, cache=cache,
                     first_started_at=started_at if initial else None,
                     public_mode=is_public, limiter=limiter,
+                    send_chart=send_chart,
                 )
                 # Never log message text, chat ID or credentials.
                 if processed:
