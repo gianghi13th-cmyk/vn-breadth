@@ -788,11 +788,11 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
             try:
                 opts = re.fullmatch(
                     r"/(watch|mute|watchlist)(?:@[A-Za-z0-9_]+)?"
-                    r"(?:\\s+([A-Za-z0-9]+))?",
+                    r"(?:\s+([A-Za-z0-9]+))?",
                     command.strip(), re.IGNORECASE,
                 )
                 from_site = re.fullmatch(
-                    r"/start(?:@[A-Za-z0-9_]+)?\\s+(watch_vnindex|watch_vn30)",
+                    r"/start(?:@[A-Za-z0-9_]+)?\s+(watch_vnindex|watch_vn30)",
                     command.strip(), re.IGNORECASE,
                 )
                 if subscriptions is not None and opts:
@@ -803,7 +803,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 elif subscriptions is not None and from_site:
                     selected=("VNINDEX" if from_site.group(1).lower()
                               =="watch_vnindex" else "VN30")
-                    response=WELCOME+"\\n\\n<b>ĐĂNG KÝ TỪ WEBSITE</b>\\n"+html_escape(
+                    response=WELCOME+"\n\n<b>ĐĂNG KÝ TỪ WEBSITE</b>\n"+html_escape(
                         preference_reply("watch",selected,recipient,subscriptions)
                     )
                 else:
