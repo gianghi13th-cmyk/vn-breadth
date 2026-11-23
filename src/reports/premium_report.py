@@ -358,13 +358,15 @@ def _cover(canvas, doc, metadata):
     canvas.setFillColor(WHITE)
     canvas.setFont("VNBreadthBold", 23)
     canvas.drawString(28*mm, H-99*mm, "BÁO CÁO PHÂN TÍCH")
-    canvas.drawString(28*mm, H-111*mm, "ĐỘ RỘNG THỊ TRƯỜNG")
+    canvas.drawString(28*mm, H-111*mm,
+                      "CỔ PHIẾU & THỊ TRƯỜNG" if metadata.get("kind") == "ticker"
+                      else "ĐỘ RỘNG THỊ TRƯỜNG")
     canvas.setFont("VNBreadth", 11.8)
     canvas.setFillColor(colors.HexColor("#EEE0F7"))
     canvas.drawString(28*mm, H-128*mm, f'{metadata["code"]}   |   {metadata["date"]}')
     canvas.setStrokeColor(colors.HexColor("#AB7CC1"))
     canvas.line(28*mm, H-143*mm, W-28*mm, H-143*mm)
-    labels = [
+    labels = metadata.get("cover_metrics") or [
         ("ĐIỂM CHỈ SỐ", metadata["index"]),
         ("SO VỚI THAM CHIẾU", metadata["change"]),
         ("BREADTH RATIO", metadata["breadth"]),
@@ -1365,14 +1367,42 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
     diff = (int(_float(last.get("advances"))-_float(last.get("declines")))
             if None not in (_float(last.get("advances")),_float(last.get("declines")))
             else None)
+    chosen_stock_rows = [
+        row for row in (stock_detail_rows or [])
+        if (selected_symbol is not None
+            and row.get("symbol") == selected_symbol
+            and str(row.get("observed_date") or
+                    str(row.get("minute_bucket",""))[:10]) == trading_date)
+    ]
     cover_data = {
-        "code": index_code, "date": trading_date,
+        "code": (f"{selected_symbol} / {index_code}"
+                 if section == "ticker" and selected_symbol else index_code),
+        "date": trading_date, "kind": section,
         "tag": SUBTITLES[section],
         "index": _fmt(last.get("index_value")),
         "change": _signed(last.get("index_percent_change"),2,"%"),
         "breadth": _fmt(_breadth(last),1,"%"),
         "diff": f"{diff:+,d}" if diff is not None else "N/A",
     }
+    if section == "ticker":
+        if selected_symbol:
+            summary = stock_story(selected_symbol, chosen_stock_rows, rows, index_code)
+            cover_data["cover_metrics"] = [
+                ("MÃ CỔ PHIẾU", selected_symbol),
+                ("GIÁ NEO GẦN NHẤT",
+                 _fmt(summary["price"],0) if summary["available"] else "N/A"),
+                ("% SO THAM CHIẾU",
+                 _signed(summary["change"],2,"%") if summary["available"] else "N/A"),
+                ("MỐC CỔ PHIẾU CÓ BẢN TIN",
+                 str(summary["observations"]) if summary["available"] else "0"),
+            ]
+        else:
+            cover_data["cover_metrics"] = [
+                ("MÃ CỔ PHIẾU", "N/A"),
+                ("GIÁ NEO GẦN NHẤT", "N/A"),
+                ("% SO THAM CHIẾU", "N/A"),
+                ("MỐC CỔ PHIẾU CÓ BẢN TIN", "0"),
+            ]
     context = {
         "rows":rows,"last":last,"date":trading_date,"code":index_code,
         "history":history,
@@ -1383,13 +1413,7 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         "compare_rows": list(compare_rows or []),
         "event_rows": list(event_rows or []),
         "selected_symbol": selected_symbol,
-        "stock_detail_rows": [
-            row for row in (stock_detail_rows or [])
-            if (selected_symbol is not None
-                and row.get("symbol") == selected_symbol
-                and str(row.get("observed_date") or
-                        str(row.get("minute_bucket",""))[:10]) == trading_date)
-        ],
+        "stock_detail_rows": chosen_stock_rows,
     }
     stream = BytesIO()
     doc = SimpleDocTemplate(
