@@ -61,7 +61,8 @@ class PremiumReportTests(unittest.TestCase):
         payload = build_section_pdf(section="full", **self.kwargs)
         self.assertTrue(payload.startswith(b"%PDF-"))
         pages = len(re.findall(rb"/Type\s*/Page\b", payload))
-        self.assertGreaterEqual(pages, 6)
+        # Cover + the expanded analytical chapters.
+        self.assertGreaterEqual(pages, 11)
         self.assertGreater(len(payload), 10000)
 
     def test_every_section_uses_unified_styled_engine(self):
@@ -85,6 +86,64 @@ class PremiumReportTests(unittest.TestCase):
             section="history", **{**self.kwargs, "index_rows":self.rows[:1]}
         )
         self.assertTrue(pdf.startswith(b"%PDF-"))
+
+    def test_six_new_pdf_sections_are_real_chapters(self):
+        expected = {"overview","timeline","distribution","quality",
+                    "comparison","events"}
+        self.assertTrue(expected <= set(SECTION_TITLES))
+        for section in ("timeline","distribution","quality","comparison","events"):
+            with self.subTest(section=section):
+                pdf=build_section_pdf(section=section,**self.kwargs)
+                self.assertTrue(pdf.startswith(b"%PDF-"))
+                self.assertGreater(len(pdf),2500)
+
+    def test_full_report_with_two_indices_and_stock_distribution(self):
+        """Data-rich export must build without errors, not just a sparse sample."""
+        from datetime import time
+        day="2026-11-19"
+        both=[]
+        signals=[]
+        for i in range(32):
+            clock=f"09:{i:02d}"
+            for code in ("VNINDEX","VN30"):
+                both.append(dict(
+                    trading_date=day, index_code=code,
+                    minute_bucket=f"{day}T{clock}+07:00",
+                    source_ts=f"{day}T{clock}:00+07:00",
+                    received_at=f"{day}T{clock}:03+07:00",
+                    index_value=(1680 if code=="VNINDEX" else 1800)+i*.2,
+                    index_percent_change=(.3 if code=="VNINDEX" else -.2),
+                    advances=110+i%3, declines=185-i%3, no_change=60,
+                ))
+            signals.append(dict(both[-2]))
+            # Genuine sign mismatch for the event log.
+            signals[-1]["advances"]=70
+            signals[-1]["declines"]=190
+        stocks=[
+            dict(symbol=f"ST{i:03d}",close_price=10000+i,
+                 percent_price_change=((i%15)-7)*.55,
+                 total_trading_value=900000000+i*2e9,
+                 foreign_net_value=(i%11-5)*10000000)
+            for i in range(369)
+        ]
+        pdf=build_section_pdf(
+            section="full",
+            **{**self.kwargs,"compare_rows":both,
+               "event_rows":signals,"stock_rows":stocks},
+        )
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf),20000)
+        pages=len(re.findall(rb"/Type\s*/Page\b",pdf))
+        self.assertGreaterEqual(pages,11)
+        self.assertLessEqual(pages,19)
+
+    def test_comparison_missing_counterpart_is_not_an_error(self):
+        pdf=build_section_pdf(
+            section="comparison",
+            **{**self.kwargs,"compare_rows":[]},
+        )
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreaterEqual(len(re.findall(rb"/Type\s*/Page\b",pdf)),2)
 
     def test_no_data_rejected(self):
         with self.assertRaises(ValueError):
