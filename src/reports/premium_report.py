@@ -157,17 +157,19 @@ def _callout(story, sty, label, statement, accent=VIOLET):
     labelp = Paragraph(f'<font color="#4B115F"><b>{escape(str(label))}</b></font>',
                        sty["card"])
     textp = _p(statement, sty, "card")
-    t = Table([[labelp], [textp]], colWidths=[WIDTH], hAlign="LEFT")
+    # One Table cell prevents a heading staying on the previous page while
+    # its accompanying warning text spills alone to an almost empty next page.
+    t = Table([[[labelp, Spacer(1, 3), textp]]],
+              colWidths=[WIDTH], hAlign="LEFT")
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), LAVENDER),
         ("LINEBEFORE", (0, 0), (0, -1), 3, accent),
         ("LEFTPADDING", (0, 0), (-1, -1), 13),
         ("RIGHTPADDING", (0, 0), (-1, -1), 13),
-        ("TOPPADDING", (0, 0), (-1, 0), 9),
-        ("TOPPADDING", (0, 1), (-1, 1), 1),
-        ("BOTTOMPADDING", (0, -1), (-1, -1), 10),
+        ("TOPPADDING", (0, 0), (-1, -1), 9),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
     ]))
-    story.extend([t, Spacer(1, 9)])
+    story.extend([KeepTogether([t, Spacer(1, 9)])])
 
 
 def _table(story, sty, headers, data, proportions=None, cap=18):
@@ -511,7 +513,7 @@ def _indicators(story, sty, context):
 
 def _history(story, sty, context):
     hist, complete = context["history"], context["complete"]
-    _section(story, sty, "04  /  CROSS-SESSION VIEW", "Lịch sử và đánh giá phân kỳ",
+    _section(story, sty, "05  /  CROSS-SESSION VIEW", "Lịch sử và đánh giá phân kỳ",
              "Đối chiếu tối đa 10 ngày đã lưu; chỉ những phiên đạt tiêu chí độ phủ sơ bộ mới tham gia đánh giá xu hướng qua nhiều phiên.")
     _headline_cards(story, sty, [
         ("Ngày được lưu", str(len(hist))),
@@ -577,7 +579,7 @@ def _history(story, sty, context):
 
 def _stocks(story, sty, context):
     stock_rows, membership = context["stocks"], context["membership"]
-    _section(story, sty, "05  /  STOCK PARTICIPATION", "Cổ phiếu và độ bao phủ",
+    _section(story, sty, "07  /  STOCK PARTICIPATION", "Cổ phiếu và độ bao phủ",
              "Dữ liệu thành phần chỉ bao gồm các cổ phiếu có bản tin thực sự được lưu và thuộc nhóm lọc đã chọn trên website.")
     expected = membership.get("expected")
     total = len(stock_rows)
