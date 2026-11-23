@@ -41,7 +41,7 @@ def render_health_card(df):
 
 def _headline_link(item):
     title = item["title"]
-    st.markdown(f"**{title}**")
+    st.write(title)
     st.caption(f"{item['source']} · {item['published_at'].strftime('%d/%m/%Y %H:%M')} "
                "(giờ Việt Nam)")
     st.link_button("Xem bài trên trang gốc", item["url"])
