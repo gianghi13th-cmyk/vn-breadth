@@ -94,7 +94,8 @@ class HomeClarityTests(TestCase):
         root=Path(__file__).resolve().parents[1]
         source=(root/"src/app/ws_advanced_pages.py").read_text(encoding="utf-8")
         self.assertIn("st.plotly_chart(figure,use_container_width=True)",source)
-        self.assertIn("st.query_params[\"symbol\"]=selected",source)
-        self.assertIn("Mỗi ô thể hiện mã và % thay đổi",source)
-        self.assertIn("Tối đa 72 mã",source)
+        self.assertIn("render_stock_analysis(",source)
+        self.assertIn("slice_heatmap_page(items,int(page))",source)
+        self.assertIn("mỗi trang nhiều nhất",source)
+        self.assertNotIn("st.query_params[\"symbol\"]=selected",source)
         self.assertIn("Điểm nhấn cổ phiếu từ mẫu đã lưu",source)
