@@ -507,8 +507,12 @@ occurrences in the observed sample. Never call it a live quote, a verified
 closing price, a full intraday record or a buy/sell signal.
 
 The EXISTING stock heatmap, not a second chart component, now displays
-ticker plus signed reference-return percentage in each cell (max 72),
-and lets a user open an existing stock lookup for a validated ticker.
+ticker plus signed reference-return percentage in each cell (max 72
+per page). Pagination covers **all** eligible observed symbols, sorted by
+absolute percentage change, without a hard cutoff after 72. The searchable
+stock chooser covers the entire valid sample; clicking the action renders
+the existing read-only stock analysis **directly beneath the heatmap**, not
+in a distant section above.
 Three extra real-sample highlights show the strongest up/down ticker
 and highest cumulative trading value ONLY within the observed, filtered
 stock list, never market-wide leaders or capital-flow inference.
@@ -525,4 +529,28 @@ calculations are dormant to avoid deleting old offline test coverage.
 4. Open an old page=participation bookmark and verify useful redirect.
 5. Confirm overview/market/events/quality/PDF still work and Telegram
    continues running separately (the bot code was not changed).
+
+## 13. Heatmap paging and inline stock lookup fix
+
+Regression root cause: the old button set `st.query_params["symbol"]`
+and called `st.rerun()`, but the stock detail renderer lived **above**
+the heatmap in the same Streamlit page. Users at the bottom saw no visible
+reaction. The new button persists a validated selected ticker for the
+current date/group and calls the same stock analysis renderer immediately
+under the button. Top-of-page free-text/direct-link lookup still works.
+
+Previously the heatmap silently selected only the 72 tickers with the
+largest absolute percentage change. Pagination keeps 72 **per page**
+and displays the full eligible set of saved symbols (e.g. 356 stored
+symbols become five pages of 72/72/72/72/68). Counts are based on actual
+`stockInfo` last-observation rows, filtered by selected trading date and
+index membership list; symbols without valid returns are excluded and
+must not be described as non-trading or delisted. Default ordering is
+absolute return magnitude; equal-size cells do not encode market
+capitalization.
+
+Manual acceptance: select Stocks → find and open a symbol from any page,
+confirm its price/chart/analysis appear directly underneath the button,
+confirm the same ticker via `?page=stocks&symbol=CODE`, and verify paging
+across all saved symbols matches the page count and the sample table.
 
