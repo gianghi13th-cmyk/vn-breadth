@@ -16,7 +16,7 @@ VPBankS NEO Market Stream (WebSocket, Avro)
   -> SQLite: data/vn_breadth.db  [không đưa lên GitHub]
   -> src/analytics/ws_breadth_analysis.py
   -> Streamlit: src/app/ws_dashboard.py
-  -> Báo cáo PDF: src/reports/pdf_report.py + pdf_sections.py
+  -> Báo cáo PDF: src/reports/premium_report.py + pdf_sections.py
 
 VPBankS NEO REST (chỉ để tra danh sách thành phần VNINDEX/VN30)
   -> src/data/neo_universe.py
@@ -42,6 +42,32 @@ systemd vn-breadth-retention.timer -> src/data/ws_retention.py
 6. Lệch pha: dấu biến động chỉ số so tham chiếu trái dấu A–D (tức thời); hoặc mức thay đổi điểm chỉ số và Breadth Ratio trái dấu giữa hai đầu cửa sổ ít nhất 5 phiên đạt độ phủ sơ bộ. Đây là **quy tắc mô tả, không phải kiểm định thống kê hoặc dự báo**.
 
 Các hàm phân tích có xử lý mẫu số 0, dữ liệu thiếu và giá trị không hợp lệ. Độ phủ phiên hiện dùng quy tắc kiểm tra kỹ thuật sơ bộ, **không bảo đảm tất cả phút đều có dữ liệu**.
+
+## Sáu tính năng phân tích chuyên sâu (2026-11-23)
+
+Website vẫn dùng Streamlit, SQLite ở chế độ **chỉ đọc**, cùng collector hiện tại. Không cần chuyển sang Vercel hoặc cài collector mới.
+
+| Tính năng | Trang truy cập | Phạm vi và kết quả |
+|---|---|---|
+| 1. Nhận định thị trường tự động | **Tổng quan** | Đối chiếu dấu biến động chỉ số với A−D, giải thích Breadth Ratio và Net Breadth, trích số liệu nguồn và nêu giới hạn. |
+| 2. Timeline cảnh báo lệch pha | **Diễn biến** | Vẽ tình trạng từng mốc, tách đợt khi đổi trạng thái, nguồn cách >5 phút hoặc qua nghỉ trưa; bảng và CSV. **Khoảng từ đầu đến cuối mốc không phải thời lượng tồn tại thực sự.** |
+| 3. Phân phối cổ phiếu | **Cổ phiếu** | Histogram % thay đổi, heatmap (tối đa 72 mã được quan sát), top giá trị giao dịch tích lũy, mua/bán ròng khối ngoại theo mã; chỉ tính tập có bản tin và trường hợp lệ. |
+| 4. Trung tâm chất lượng | **Chất lượng** | Bảng ngày/chỉ số, đánh giá độ phủ sơ bộ, số khoảng nguồn cách >5 phút theo buổi, mốc nhận mới nhất, CSV. **Không khẳng định kết nối socket chỉ qua SQLite.** |
+| 5. So sánh VNINDEX–VN30 | **So sánh** | Lọc toàn phiên/sáng/chiều/khung giờ riêng; ghép **đúng phút có dữ liệu ở cả hai**; biểu đồ % thay đổi so tham chiếu và Breadth Ratio, bảng và CSV. Không nội suy phút thiếu. |
+| 6. Nhật ký & hậu kiểm | **Kiểm chứng** | Ghi đợt lệch pha, xem dữ liệu cùng ngày hoặc tối đa 10 ngày đang giữ, hậu kiểm điểm chỉ số tại mốc +10/+15/+30 phút (dung sai nguồn +5 phút), bảng và CSV. **Chỉ thống kê mô tả trong mẫu, không phải độ chính xác dự báo.** |
+
+Giao diện có điều hướng độc lập, biểu tượng vector, Light/Dark, biểu đồ tương tác Plotly. Các chức năng PDF/CSV cũ tiếp tục hoạt động. Cần kiểm chứng trên dữ liệu thực tối thiểu 5 phiên (ưu tiên 10), vì mẫu ít không cho phép kết luận tính dự báo của các tín hiệu. Hệ thống không gửi lệnh giao dịch.
+
+### Hướng dẫn kiểm tra nhanh sáu chức năng
+
+1. Chạy dashboard; mở **Tổng quan**, chọn ngày VN30 và đối chiếu A−D với số mã tăng/giảm; lưu ý có thể A−D bằng 0 trong khi chỉ số vẫn biến động.
+2. Qua **Diễn biến**, xem các điểm timeline, thử thay đổi ngày; tải CSV và đối chiếu mốc nguồn với SQLite.
+3. Qua **Cổ phiếu**, kiểm tra mẫu hợp lệ, ba tab heatmap/thanh khoản/dòng tiền; không đánh đồng thiếu bản tin với không giao dịch.
+4. Qua **Chất lượng**, kiểm tra phiên khởi động trễ và khoảng nghỉ trưa; lưu ý trạng thái mất kết nối thực tế chỉ có thể kiểm tra nhật ký collector trên VPS.
+5. Qua **So sánh**, chọn sáng/chiều/tùy chỉnh; đảm bảo chỉ hiển thị những phút chung giữa VNINDEX và VN30.
+6. Qua **Kiểm chứng**, so tín hiệu tại t với bản tin thực sau t+15 phút; các trường hợp thiếu mốc phải hiện chưa đủ quan sát.
+
+Kiểm thử chức năng bằng `tests/test_ws_deep_analysis.py` và `tests/test_ws_advanced_pages.py` cùng bộ test hiện có; quy trình GitHub Actions tự chạy `compileall` + `unittest` mỗi lần push.
 
 ## Yêu cầu và cài đặt
 
