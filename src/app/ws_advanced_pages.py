@@ -21,6 +21,7 @@ from src.analytics.ws_deep_analysis import (
     stock_distribution, timeline_segments,
 )
 from src.analytics.ws_breadth_analysis import session_is_well_covered
+from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -69,42 +70,82 @@ def _fmt(x, digits=2, suffix=""):
 
 
 def render_market_insight(df, last):
-    """1. Turn existing KPIs into transparent, evidence-based interpretation."""
-    st.subheader("Phân tích và giải thích trạng thái thị trường")
-    insight = market_explanation(last.to_dict(), len(df))
-    a, d = st.columns([1, 2])
+    """Financially grounded, readable editorial analysis beside a state chart."""
+    st.subheader("Phân tích diễn biến và sức khỏe thị trường")
+    rows = df.to_dict("records")
+    code = str(last.get("index_code","VNINDEX"))
+    story = market_story(rows, code)
+    insight = market_explanation(last.to_dict(),len(df))
+    a, b = st.columns([1,2])
     with a:
-        st.metric("Trạng thái quan sát cuối", insight["label"])
+        st.metric("Trạng thái tại bản tin gần nhất", story["label"])
         st.caption(insight["evidence"])
-    with d:
-        if insight["state"] in ("up_divergent", "down_divergent"):
-            st.warning(insight["statement"])
-        elif insight["state"] == "unknown":
-            st.error(insight["statement"])
+    with b:
+        st.markdown("**Đọc nhanh thị trường**")
+        st.write(story["snapshot"])
+        if story["state"] in DIVERGENT:
+            st.warning(story["meaning"])
+        elif story["state"] == "unknown":
+            st.error(story["meaning"])
         else:
-            st.info(insight["statement"])
-        st.caption(insight["caveat"])
-    counts = Counter(market_state(row) for row in df.to_dict("records"))
-    observed = sum(v for k,v in counts.items() if k!="unknown")
-    if observed:
-        st.write("**Trạng thái theo các mốc quan sát trong phiên**")
-        columns = st.columns(3)
-        discordant = sum(counts.get(x, 0) for x in DIVERGENT)
-        columns[0].metric("Mốc có lệch pha", f"{discordant}/{observed}")
-        columns[1].metric("Mốc tăng/giảm đồng thuận",
-                          counts.get("up_confirmed",0)+counts.get("down_confirmed",0))
-        columns[2].metric("Mốc trung tính", counts.get("neutral",0))
-        st.caption("Đây là tỷ lệ theo số bản tin đã lưu; không phải tỷ lệ thời lượng "
-                   "nếu việc thu thập có khoảng trống. Cảnh báo dựa trên dấu, không "
-                   "là dự báo lợi suất.")
-    with st.expander("Phương pháp, công thức và mức độ chắc chắn"):
+            st.info(story["meaning"])
+
+    st.markdown("#### Diễn biến trong phiên: những gì dữ liệu thực sự cho thấy")
+    st.write(story["session"])
+    c1,c2,c3 = st.columns(3)
+    c1.metric("Mốc có lệch pha", f'{story["divergent_count"]}/{story["total"]}')
+    c2.metric("Đợt lệch pha từ 2 bản tin", story["episode_count"])
+    c3.metric("Khoảng thiếu trên 5 phút", story["gap_count"])
+    st.caption("Các con số đếm theo phút có bản tin, không tự coi dữ liệu bị thiếu "
+               "là thị trường đứng yên.")
+
+    # The chart counts actual source observations; it never connects prices
+    # across missing minutes or displays an invented health percentage.
+    order = ("up_confirmed","down_confirmed","up_divergent",
+             "down_divergent","neutral","unknown")
+    values = [story["state_counts"].get(k,0) for k in order]
+    fig = go.Figure(go.Bar(
+        x=[STATE_NAMES[k] for k in order], y=values,
+        marker_color=[COLORS[k] for k in order],
+        text=[str(v) if v else "" for v in values],
+        textposition="outside",
+        hovertemplate="%{x}: %{y} mốc ghi nhận<extra></extra>",
+    ))
+    _layout(fig,"light",height=300,legend=False)
+    fig.update_yaxes(title="Số mốc đã lưu",rangemode="tozero")
+    fig.update_xaxes(title="",tickangle=-20)
+    st.plotly_chart(fig,use_container_width=True)
+    st.caption("Biểu đồ phân loại từng phút có dữ liệu: không phải biểu đồ thời lượng "
+               "của tín hiệu hay đánh giá rủi ro được kiểm định.")
+
+    with st.container(border=True):
+        st.markdown("#### Những đợt chỉ số và số mã tăng/giảm đi ngược chiều")
+        st.write(story["episodes"])
+        st.caption("Ví dụ: 91 mốc trong khoảng 90 phút chỉ cho biết có 91 lần quan sát "
+                   "cùng trạng thái; không thể khẳng định trạng thái kéo dài liên tục "
+                   "suốt 90 phút nếu thiếu dữ liệu.")
+    with st.container(border=True):
+        st.markdown("#### Nhà đầu tư nên kiểm tra thêm điều gì?")
+        st.write(story["watch"])
+        st.caption("Đây là gợi ý cách đọc dữ liệu, không phải khuyến nghị giao dịch.")
+
+    st.markdown("#### Mức độ tin cậy và giới hạn")
+    st.caption(story["caveat"])
+    with st.expander("Giải thích thuật ngữ bằng ví dụ và công thức"):
         st.markdown(
-            "Breadth Ratio = số mã tăng / (số mã tăng + số mã giảm) × 100%.  \n"
-            "A−D = số mã tăng − số mã giảm.  \n"
-            "Net Breadth = A−D / (tăng + giảm + đứng giá) × 100%.  \n"
-            "Lệch pha tức thời: dấu biến động chỉ số so tham chiếu ngược dấu A−D. "
-            "Không có ngưỡng độ mạnh hay chứng cứ dự báo. "
-            "Nếu mẫu số bằng 0 hoặc thiếu trường hợp lệ, hệ thống không suy đoán."
+            "**Độ rộng thị trường (Breadth Ratio):** tỷ lệ số mã tăng trong "
+            "nhóm cổ phiếu có thay đổi giá. Công thức = Mã tăng / "
+            "(Mã tăng + Mã giảm) × 100%. Ví dụ 164 mã tăng, 136 mã giảm "
+            "thì độ rộng bằng 54,7%; 68 mã đứng giá không nằm trong mẫu số.\\n\\n"
+            "**Chênh lệch tăng–giảm (A−D):** số mã tăng trừ số mã giảm. "
+            "164 − 136 = +28, tức nhiều hơn 28 mã tăng; không có nghĩa "
+            "chỉ số tăng 28 điểm.\\n\\n"
+            "**Lệch pha:** chỉ số xanh nhưng mã giảm nhiều hơn mã tăng, "
+            "hoặc chỉ số đỏ trong khi mã tăng chiếm ưu thế. "
+            "Chỉ là so sánh chiều ở một mốc nguồn.\\n\\n"
+            "**Đồng thuận:** chỉ số tăng cùng với số mã tăng chiếm ưu thế, "
+            "hoặc chỉ số giảm cùng với số mã giảm chiếm ưu thế. "
+            "Các thuật ngữ này không phản ánh mức ảnh hưởng theo vốn hóa."
         )
 
 
