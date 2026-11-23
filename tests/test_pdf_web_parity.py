@@ -99,6 +99,28 @@ class PDFWebParity(TestCase):
         self.assertIn("Phương pháp, giới hạn",text)
         self.assertGreater(len(blob),16000)
 
+    def test_ticker_cover_identifies_selected_stock_not_index_as_stock(self):
+        captured=[]
+        original=premium_report._cover
+        def wrap(canvas,doc,metadata):
+            captured.append(dict(metadata))
+            return original(canvas,doc,metadata)
+        with patch.object(premium_report,"_cover",side_effect=wrap):
+            pdf=build_section_pdf(
+                section="ticker",**self.kwargs,
+                selected_symbol="FPT",stock_detail_rows=self.stock_rows,
+            )
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertEqual(len(captured),1)
+        cover=captured[0]
+        self.assertEqual(cover["kind"],"ticker")
+        self.assertEqual(cover["code"],"FPT / VNINDEX")
+        self.assertEqual(cover["cover_metrics"][0],("MÃ CỔ PHIẾU","FPT"))
+        self.assertEqual(cover["cover_metrics"][1],
+                         ("GIÁ NEO GẦN NHẤT","102.000"))
+        self.assertEqual(cover["cover_metrics"][2],
+                         ("% SO THAM CHIẾU","+2,00%"))
+
     def test_ticker_with_no_source_data_does_not_fabricate_price(self):
         _,text=self._report_and_text(
             "ticker",selected_symbol="FPT",stock_detail_rows=[]
