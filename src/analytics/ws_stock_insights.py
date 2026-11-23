@@ -23,7 +23,7 @@ def clean_stock_symbol(symbol):
     return cleaned if SYMBOL_RE.fullmatch(cleaned) else None
 
 
-def time_vn(value):
+def timeformat_vn_number(value):
     try:
         dt = datetime.fromisoformat(str(value))
         if dt.tzinfo is None:
@@ -41,8 +41,8 @@ def observed_stock_rows(rows, symbol=None):
         code = clean_stock_symbol(row.get("symbol"))
         if not code or (expected is not None and expected != code):
             continue
-        dt = time_vn(row.get("received_at"))
-        bucket = time_vn(row.get("minute_bucket"))
+        dt = timeformat_vn_number(row.get("received_at"))
+        bucket = timeformat_vn_number(row.get("minute_bucket"))
         price = finite(row.get("close_price"))
         if dt is None or bucket is None or price is None or price <= 0:
             continue
@@ -50,10 +50,10 @@ def observed_stock_rows(rows, symbol=None):
             continue
         key = (code,bucket)
         old = unique.get(key)
-        if old is None or dt >= time_vn(old.get("received_at")):
+        if old is None or dt >= timeformat_vn_number(old.get("received_at")):
             unique[key] = dict(row)
     return sorted(unique.values(),
-                  key=lambda r: (time_vn(r["minute_bucket"]),time_vn(r["received_at"])))
+                  key=lambda r: (timeformat_vn_number(r["minute_bucket"]),timeformat_vn_number(r["received_at"])))
 
 
 def stock_plot_segments(rows, *, max_gap_minutes=10):
@@ -63,7 +63,7 @@ def stock_plot_segments(rows, *, max_gap_minutes=10):
     active=[]
     previous=None
     for row in observations:
-        dt=time_vn(row["minute_bucket"])
+        dt=timeformat_vn_number(row["minute_bucket"])
         if previous is not None:
             gap=(dt-previous).total_seconds()/60
             if _session(previous)!=_session(dt) or gap>max_gap_minutes or gap<=0:
@@ -79,12 +79,12 @@ def stock_plot_segments(rows, *, max_gap_minutes=10):
 
 def matching_index(stock_row, index_rows):
     """Most recent index source timestamp <= actual stock reception, <=5m old."""
-    stock_time=time_vn(stock_row.get("received_at"))
+    stock_time=timeformat_vn_number(stock_row.get("received_at"))
     if stock_time is None:
         return None,None
     candidates=[]
     for row in index_rows:
-        dt=time_vn(row.get("source_ts") or row.get("minute_bucket"))
+        dt=timeformat_vn_number(row.get("source_ts") or row.get("minute_bucket"))
         change=finite(row.get("index_percent_change"))
         if dt is None or change is None:
             continue
@@ -97,7 +97,7 @@ def matching_index(stock_row, index_rows):
     return row,int((stock_time-dt).total_seconds())
 
 
-def _vn(value,decimals=2):
+def format_vn_number(value,decimals=2):
     val=finite(value)
     return (f"{val:,.{decimals}f}".replace(",","_").replace(".",",").replace("_",".")
             if val is not None else "chưa có")
@@ -108,10 +108,10 @@ def _amount(value):
     if val is None:
         return "chưa có dữ liệu"
     if abs(val)>=1_000_000_000:
-        return f"{_vn(val/1_000_000_000,2)} tỷ đồng"
+        return f"{format_vn_number(val/1_000_000_000,2)} tỷ đồng"
     if abs(val)>=1_000_000:
-        return f"{_vn(val/1_000_000,2)} triệu đồng"
-    return f"{_vn(val,0)} đồng"
+        return f"{format_vn_number(val/1_000_000,2)} triệu đồng"
+    return f"{format_vn_number(val,0)} đồng"
 
 
 def stock_story(symbol, stock_rows, index_rows, index_code):
@@ -132,14 +132,14 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
     volume=finite(latest.get("total_trading_volume"))
     turnover=finite(latest.get("total_trading_value"))
     foreign=finite(latest.get("foreign_net_value"))
-    received=time_vn(latest.get("received_at"))
-    first_time=time_vn(obs[0].get("received_at"))
+    received=timeformat_vn_number(latest.get("received_at"))
+    first_time=timeformat_vn_number(obs[0].get("received_at"))
     index_row,lag=matching_index(latest,index_rows)
     index_change=finite(index_row.get("index_percent_change")) if index_row else None
-    price_label=f"{_vn(price,0)} đồng/CP"
+    price_label=f"{format_vn_number(price,0)} đồng/CP"
     movement=(
         f"{'tăng' if change>0 else 'giảm' if change<0 else 'đứng giá'} "
-        f"{_vn(abs(change),2)}% so với tham chiếu"
+        f"{format_vn_number(abs(change),2)}% so với tham chiếu"
         if change is not None else
         "chưa đủ số liệu để xác định mức tăng/giảm so tham chiếu"
     )
@@ -148,7 +148,16 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
               "Trường closePrice của NEO có thể là giá khớp gần nhất trong phiên, "
               "không mặc nhiên là giá đóng cửa chính thức.")
     if ref is not None and ref>0:
-        snapshot += f" Giá tham chiếu trong bản tin: {_vn(ref,0)} đồng/CP."
+        snapshot += f" Giá tham chiếu trong bản tin: {format_vn_number(ref,0)} đồng/CP."
+        if change is not None:
+            calculated=(price/ref-1)*100
+            if abs(calculated-change)>0.25:
+                snapshot+=(
+                    " Lưu ý: mức phần trăm nguồn ghi nhận khác đáng kể với "
+                    "mức tính từ giá và giá tham chiếu ở bản tin này. "
+                    "Có thể các trường dữ liệu cập nhật không đồng thời; "
+                    "cần kiểm tra bản tin gốc trước khi diễn giải."
+                )
     if index_change is not None and change is not None:
         diff=change-index_change
         comparison=(
@@ -156,8 +165,8 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
             f"(không phải hai giao dịch diễn ra chính xác cùng lúc). "
             f"{code} {movement}, trong khi {index_code} "
             f"{'tăng' if index_change>0 else 'giảm' if index_change<0 else 'đứng giá'} "
-            f"{_vn(abs(index_change),2)}%. "
-            f"Chênh lệch mức biến động là {'+' if diff>0 else ''}{_vn(diff,2)} "
+            f"{format_vn_number(abs(index_change),2)}%. "
+            f"Chênh lệch mức biến động là {'+' if diff>0 else ''}{format_vn_number(diff,2)} "
             "điểm phần trăm. Đây chỉ là so sánh hai mức thay đổi so tham chiếu, "
             "không phải mức sinh lời vượt trội đã kiểm định."
         )
@@ -167,7 +176,7 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
                     "với điểm chỉ số của tương lai hay một phút quá xa.")
     liquidity=(
         f"Đến lần nhận bản tin này, NEO ghi nhận tổng khối lượng giao dịch lũy kế "
-        f"{_vn(volume,0)} cổ phiếu và tổng giá trị giao dịch lũy kế "
+        f"{format_vn_number(volume,0)} cổ phiếu và tổng giá trị giao dịch lũy kế "
         f"{_amount(turnover)}. Các giá trị này tăng tích lũy trong ngày, "
         "không phải lượng tiền vừa chảy vào ở riêng bản tin cuối."
         if volume is not None and volume>=0 and turnover is not None and turnover>=0
@@ -189,8 +198,8 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
         evolution=(
             f"Có {len(obs)} mốc ghi nhận trong những khoảng 5 phút do bộ thu thập "
             f"gom dữ liệu, từ {first_time:%H:%M} đến {received:%H:%M}. "
-            f"Giá từ {_vn(first,0)} lên {_vn(price,0)} đồng/CP, chênh lệch "
-            f"{'+' if delta>0 else ''}{_vn(delta,0)} đồng/CP giữa hai quan sát. "
+            f"Giá từ {format_vn_number(first,0)} lên {format_vn_number(price,0)} đồng/CP, chênh lệch "
+            f"{'+' if delta>0 else ''}{format_vn_number(delta,0)} đồng/CP giữa hai quan sát. "
             "Đây không phải giá mở cửa đến đóng cửa và không bao gồm mọi lần khớp lệnh."
         )
     else:
@@ -198,7 +207,7 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
                    "diễn biến nội phiên. Biểu đồ sẽ chỉ có một điểm.")
     missing=0
     for prev,nxt in zip(obs,obs[1:]):
-        a,b=time_vn(prev["minute_bucket"]),time_vn(nxt["minute_bucket"])
+        a,b=timeformat_vn_number(prev["minute_bucket"]),timeformat_vn_number(nxt["minute_bucket"])
         if _session(a)==_session(b) and (b-a).total_seconds()>600:
             missing+=1
     caveat=(
