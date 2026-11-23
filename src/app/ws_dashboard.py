@@ -39,8 +39,8 @@ from src.analytics.ws_realtime_status import source_freshness, source_age_label
 from src.analytics.ws_coverage_sql import DAILY_COVERAGE_SQL
 from src.app.ws_product_pages import (
     render_health_card, render_investigation, render_news_page,
-    render_ma_participation,
 )
+from src.app.ws_home_snapshot import render_home_snapshot
 from src.app.telegram_page import render_telegram_page, render_telegram_teaser
 from src.app.ws_stock_lookup import render_stock_lookup
 
@@ -640,33 +640,32 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
 def dashboard():
     """Render exactly the selected route, not all modules on one scrolling page."""
     requested = st.query_params.get("page", "home")
-    # Six primary navigation labels, but all child pages remain addressable.
-    page = requested if requested in VALID_PAGES else "home"
+    # An old saved MA Participation link should lead to an existing analysis
+    # page rather than a blank or stale historical-data feature.
+    was_ma_link = requested == "participation"
+    page = ("history" if was_ma_link else
+            requested if requested in VALID_PAGES else "home")
     mode = normalise_theme(st.query_params.get("theme", "light"))
     render_header(page, mode)
 
     if page == "home":
         render_home_hero(mode)
-        render_feature_cards(mode)
-        render_telegram_teaser(mode)
         render_home_intro(mode)
         if DB_PATH.is_file():
-            try:
-                recent = query("""
-                    SELECT trading_date, COUNT(DISTINCT index_code) AS indices
-                    FROM ws_index_snapshots
-                    GROUP BY trading_date ORDER BY trading_date DESC LIMIT 1
-                """)
-                if not recent.empty:
-                    st.caption(f"Phiên mới nhất được lưu: {recent.iloc[0]['trading_date']} "
-                               f"· Số chỉ số có dữ liệu: {int(recent.iloc[0]['indices'])}. "
-                               "Hệ thống hiển thị dữ liệu đã lưu; không suy đoán phiên kế tiếp.")
-            except sqlite3.Error:
-                st.caption("Chưa đọc được tình trạng dữ liệu. Các trang phân tích sẽ báo rõ nếu thiếu dữ liệu.")
+            render_home_snapshot(query)
+        else:
+            st.info("Chưa có cơ sở dữ liệu thị trường. Bạn vẫn có thể tìm hiểu "
+                    "mục đích của VN-Breadth và các tính năng phía dưới.")
+        render_feature_cards(mode)
+        render_telegram_teaser(mode)
         render_footer(mode)
         return
 
     render_page_intro(page)
+    if was_ma_link:
+        st.info("Mục MA Participation đã được bỏ khỏi website vì chưa có "
+                "lịch sử giá đóng cửa theo ngày đủ để tính MA20/50/200. "
+                "Bạn đang ở trang phân tích lịch sử dựa trên dữ liệu hiện có.")
     if page == "support":
         render_support_page()
         render_footer(mode)
@@ -797,8 +796,6 @@ def dashboard():
         render_investigation(df, chosen_index)
     elif page == "news":
         render_news_page()
-    elif page == "participation":
-        render_ma_participation(chosen_date)
 
     st.caption(
         "Nghiên cứu học thuật, không phải khuyến nghị đầu tư. "
