@@ -109,8 +109,11 @@ def render_investigation(df, index_code):
 
 def render_news_page():
     st.subheader("Market News Context · Tin tức thị trường")
-    st.caption("Chỉ hiển thị tiêu đề, nguồn, thời gian, đường dẫn gốc; không lưu "
-               "ảnh hoặc nội dung báo về VPS. Cập nhật cache tối đa mỗi 15 phút.")
+    st.caption("Tin từ VnExpress, Vietstock, CafeF, VnEconomy và BNEWS/TTXVN. "
+               "Chỉ đọc tiêu đề, thời gian đăng, tên báo và link bài gốc; "
+               "không sao chép nội dung bài báo về VPS. "
+               "Nguồn chưa kết nối được sẽ được thông báo riêng. "
+               "Dữ liệu tin được lưu tạm tối đa 15 phút.")
     articles, errors = recent_news()
     if errors:
         st.warning("Một số nguồn RSS không phản hồi: " + "; ".join(errors))
