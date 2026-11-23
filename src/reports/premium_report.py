@@ -854,6 +854,12 @@ def _distribution(story,sty,context):
              "Phân phối biến động, thanh khoản & dòng tiền",
              "Phân tích tập cổ phiếu có bản tin stockInfo, không đánh đồng mẫu được ghi "
              "nhận với toàn thị trường.")
+    if not stats["total"]:
+        _callout(story,sty,"CHƯA CÓ BẢN TIN CỔ PHIẾU",
+                 "Ngày và nhóm đã chọn chưa có stockInfo. Không có cơ sở "
+                 "để đánh giá phân phối giá, thanh khoản hoặc dòng tiền ngoại.",
+                 accent=ORANGE)
+        return
     _headline_cards(story,sty,[
         ("Mã có bản tin",str(stats["total"])),
         ("% giá hợp lệ",str(stats["valid_returns"])),
