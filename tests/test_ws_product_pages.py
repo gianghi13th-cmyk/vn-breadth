@@ -8,7 +8,7 @@ import pandas as pd
 
 from src.app.ws_product_pages import (
     render_health_card, render_investigation,
-    render_ma_participation, render_news_page,
+    render_news_page,
 )
 
 
@@ -54,9 +54,9 @@ class ProductPagesSmokeTests(TestCase):
             render_news_page()
         self.assertTrue(self.st.link_button.called)
 
-    def test_missing_history_does_not_show_fabricated_ma(self):
-        with patch("src.app.ws_product_pages.read_daily_price_csv",
-                   return_value=([],"Chưa có tệp")):
-            render_ma_participation("2026-11-23")
-        self.assertTrue(self.st.info.called)
-        self.assertFalse(self.st.metric.called)
+    def test_retired_ma_screen_is_not_part_of_public_product_pages(self):
+        from src.app import ws_product_pages
+        self.assertFalse(hasattr(ws_product_pages, "render_ma_participation"))
+        # Daily-price MA research math remains separately unit-testable,
+        # but the app no longer requires historical CSV files to load.
+        self.assertFalse(hasattr(ws_product_pages, "read_daily_price_csv"))

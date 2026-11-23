@@ -404,7 +404,6 @@ NAV_CHILDREN = {
     "history": (
         ("history", "Lịch sử nhiều phiên"),
         ("comparison", "So sánh VNINDEX–VN30"),
-        ("participation", "MA và phân ngành"),
     ),
     "events": (
         ("events", "Nhật ký tín hiệu"),
@@ -428,7 +427,6 @@ PAGE_INFO = {
     "history": ("DỮ LIỆU NHIỀU PHIÊN", "Lịch sử và phân kỳ", "So sánh điểm chỉ số với độ rộng tại quan sát cuối của từng phiên. Cảnh báo khi chưa đủ số phiên đạt độ phủ."),
     "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Tra cứu và phân tích cổ phiếu", "Tìm mã đã ghi qua NEO, xem giá, thanh khoản, khối ngoại, diễn biến trong phiên và đối chiếu với VNINDEX/VN30."),
     "news": ("TIN TỨC VÀ BỐI CẢNH", "Market News Context", "Tin RSS từ các nhà xuất bản, hiển thị theo thời gian công bố và dẫn nguồn gốc; không kết luận quan hệ nhân quả."),
-    "participation": ("PHÂN TÍCH LỊCH SỬ", "MA Participation", "Tỷ lệ cổ phiếu trên MA20/50/200 và phân ngành chỉ khi có đủ dữ liệu đóng cửa lịch sử thực."),
     "investigation": ("TRUY XUẤT SỰ KIỆN", "Breadth Investigation", "Chọn một đợt lệch pha, xem bằng chứng từ dữ liệu đã lưu và hậu kiểm sau sự kiện."),
     "comparison": ("SO SÁNH HAI RỔ", "VNINDEX × VN30", "Đặt hai chỉ số trên cùng những mốc nguồn và khung giờ, đối chiếu % biến động, Breadth Ratio và mức chênh lệch độ rộng."),
     "events": ("KIỂM CHỨNG SỰ KIỆN", "Nhật ký tín hiệu & hậu kiểm", "Theo dõi các đợt lệch pha và phản ứng điểm chỉ số ở những mốc sau, chỉ trên dữ liệu quan sát thật và không tuyên bố khả năng dự báo."),
@@ -456,7 +454,6 @@ ICON_PATHS = {
     "news": '<path d="M4 3h14v18H4zM7 7h8M7 11h8M7 15h5"/><path d="M18 7h3v12l-3 2"/>',
     "telegram": '<path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M11 13 22 2"/>',
     "investigation": '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/>',
-    "participation": '<path d="M3 20V5m0 15h18M6 15l4-5 4 2 5-7"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     "moon": '<path d="M20 15.2A8.2 8.2 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/>',
     "arrow": '<path d="M5 12h14m-6-6 6 6-6 6"/>',
@@ -470,7 +467,7 @@ PAGE_ICONS = {
     "indicators": "indicators", "history": "history", "stocks": "stocks",
     "reports": "reports", "quality": "quality", "support": "support",
     "comparison": "comparison", "events": "events",
-    "news": "news", "investigation": "investigation", "participation": "participation",
+    "news": "news", "investigation": "investigation",
     "telegram": "telegram",
 }
 
@@ -892,46 +889,47 @@ def render_header(page: str = "home", mode: str = "light"):
 
 
 def render_home_hero(mode: str = "light"):
-    """Stylized abstract chart: not a representation of real traded prices."""
-    overview = page_url("overview", mode)
-    reports = page_url("reports", mode)
+    """Explain the real investor problem immediately, without mock price claims."""
+    overview=page_url("overview",mode)
+    stocks=page_url("stocks",mode)
     render_html(
         f"""
-        <section class="vb-hero vb-hero-plus" aria-label="Giới thiệu VN-Breadth">
+        <section class="vb-hero vb-hero-plus" aria-label="VN-Breadth giải quyết vấn đề gì">
           <div class="vb-hero-copy">
-            <div class="vb-page-kicker">PHÂN TÍCH THỊ TRƯỜNG CHỨNG KHOÁN VIỆT NAM</div>
-            <h1>Thấy nhiều hơn một con số VNINDEX</h1>
-            <p>VN-Breadth giúp người nghiên cứu nhìn sâu hơn điểm chỉ số:
-            bao nhiêu mã đang tăng, giảm, đứng giá và liệu xu hướng
-            chỉ số có được phần lớn cổ phiếu đồng thuận hay không.</p>
+            <div class="vb-page-kicker">GÓC NHÌN ĐỘ RỘNG THỊ TRƯỜNG VIỆT NAM</div>
+            <h1>VNINDEX xanh, nhưng nhiều cổ phiếu vẫn đỏ?</h1>
+            <p>Một chỉ số tăng điểm không có nghĩa phần lớn cổ phiếu cùng tăng.
+            <strong>VN-Breadth giúp bạn nhìn rõ điều đó</strong>: xem số mã tăng,
+            giảm, nhận biết khi chỉ số và độ rộng đi ngược chiều,
+            rồi kiểm tra diễn biến thực tế ở những bản tin tiếp theo.</p>
             <div class="vb-hero-actions">
               <a class="vb-hero-cta" target="_self" href="{overview}">
-                Xem tổng quan {icon_svg("arrow", 17)}
+                Xem sức khỏe thị trường {icon_svg("arrow",17)}
               </a>
-              <a class="vb-hero-cta vb-hero-cta-secondary" target="_self" href="{reports}">
-                {icon_svg("reports", 16)} Xuất báo cáo PDF
+              <a class="vb-hero-cta vb-hero-cta-secondary" target="_self" href="{stocks}">
+                {icon_svg("stocks",16)} Tra cứu cổ phiếu
               </a>
             </div>
             <div class="vb-hero-features">
-              <span>VPBankS NEO WebSocket</span>
-              <span>Độ rộng thị trường</span>
-              <span>Dữ liệu đã lưu, không mô phỏng</span>
+              <span>VNINDEX và VN30</span>
+              <span>Dữ liệu VPBankS NEO đã lưu</span>
+              <span>Giải thích và kiểm chứng cảnh báo</span>
             </div>
           </div>
-          <div class="vb-hero-visual" aria-label="Đồ họa minh họa khái niệm độ rộng thị trường">
+          <div class="vb-hero-visual" aria-label="Hình minh họa chỉ số và độ rộng khác nhau">
             <div class="vb-hero-visual-title">
-              {icon_svg("market", 18)} Phân tích độ rộng
+              {icon_svg("market",18)} Điểm chỉ số &amp; độ rộng
               <span class="vb-hero-visual-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             </div>
             <div class="vb-illustration" role="img"
-                 aria-label="Hai đường xu hướng minh họa, không phải số liệu giao dịch thực"></div>
+                 aria-label="Hai đường đi khác nhau minh họa khái niệm, không phải dữ liệu thị trường"></div>
             <div class="vb-chart-legend" aria-hidden="true">
-              <span><i></i> Xu hướng chỉ số</span>
-              <span><i></i> Độ rộng thị trường</span>
+              <span><i></i> Diễn biến chỉ số</span>
+              <span><i></i> Số mã tăng/giảm</span>
             </div>
             <div class="vb-hero-visual-bottom">
-              <span class="vb-hero-visual-caption">ĐỒ THỊ MINH HỌA</span>
-              <span>Không phải số liệu giao dịch thực</span>
+              <span class="vb-hero-visual-caption">MINH HỌA KHÁI NIỆM</span>
+              <span>Không phải báo giá thực tế</span>
             </div>
           </div>
         </section>
@@ -940,22 +938,30 @@ def render_home_hero(mode: str = "light"):
 
 
 def render_feature_cards(mode: str = "light"):
-    """Four real feature routes with professional vector elements."""
-    features = [
-        ("overview", "TỔNG QUAN THỊ TRƯỜNG", "Điểm chỉ số, Breadth Ratio và cảnh báo lệch pha."),
-        ("market", "DIỄN BIẾN THEO PHÚT", "Biểu đồ tương tác, phát lại và tra cứu dữ liệu."),
-        ("indicators", "CHỈ BÁO TÀI CHÍNH", "Net Breadth, A/D Line và thay đổi thanh khoản."),
-        ("stocks", "DANH SÁCH CỔ PHIẾU", "Rổ VNINDEX/VN30, bảng lọc và xuất CSV."),
-        ("comparison", "SO SÁNH HAI CHỈ SỐ", "Ghép cùng mốc thời gian, so sánh VNINDEX và VN30."),
-        ("events", "NHẬT KÝ KIỂM CHỨNG", "Lịch sử lệch pha và đối chiếu quan sát sau tín hiệu."),
-        ("investigation", "ĐIỀU TRA LỆCH PHA", "Bằng chứng và hậu kiểm từng sự kiện từ dữ liệu gốc."),
-        ("news", "TIN TỨC THỊ TRƯỜNG", "RSS có thời gian, nguồn công bố và link bài gốc."),
+    """Navigation describes real tasks, not obscure financial acronyms."""
+    features=[
+        ("overview","THỊ TRƯỜNG ĐANG RA SAO?",
+         "Xem trạng thái VNINDEX/VN30, số mã tăng giảm và lời giải thích bằng số liệu."),
+        ("stocks","TÌM MỘT MÃ CỔ PHIẾU",
+         "Tra cứu giá đã lưu, diễn biến, thanh khoản và so sánh với chỉ số."),
+        ("market","DIỄN BIẾN TRONG PHIÊN",
+         "Xem biểu đồ chỉ số, độ rộng và những khoảng không có dữ liệu."),
+        ("events","SAU CẢNH BÁO THÌ SAO?",
+         "Kiểm tra chỉ số thay đổi thế nào sau một đợt lệch pha đã ghi nhận."),
+        ("investigation","VÌ SAO XUẤT HIỆN LỆCH PHA?",
+         "Xem mốc phát hiện, dữ liệu chứng minh và kết quả hậu kiểm từng đợt."),
+        ("comparison","VNINDEX KHÁC VN30 THẾ NÀO?",
+         "Đối chiếu hai chỉ số ở các mốc nguồn tương ứng, không so số liệu lệch giờ."),
+        ("quality","DỮ LIỆU CÓ ĐÁNG TIN KHÔNG?",
+         "Kiểm tra ngày đã lưu, thời gian cập nhật và các khoảng trống thu thập."),
+        ("reports","TẢI BÁO CÁO PHÂN TÍCH",
+         "Xuất PDF tổng hợp chỉ báo, sự kiện, biểu đồ và giới hạn dữ liệu."),
     ]
-    cards = "".join(
+    cards="".join(
         f"""
-        <a href="{page_url(key, mode)}" target="_self" class="vb-feature">
+        <a href="{page_url(key,mode)}" target="_self" class="vb-feature">
           <div class="vb-feature-graphic">
-            <span class="vb-feature-icon">{icon_svg(key, 34)}</span>
+            <span class="vb-feature-icon">{icon_svg(key,34)}</span>
           </div>
           <div class="vb-feature-body">
             <div class="vb-feature-title">{title}</div>
@@ -963,47 +969,62 @@ def render_feature_cards(mode: str = "light"):
           </div>
         </a>
         """
-        for key, title, desc in features
+        for key,title,desc in features
     )
-    render_html(f'<nav class="vb-feature-grid" aria-label="Chức năng đã hoạt động">{cards}</nav>')
+    render_html(
+        '<div class="vb-section-tag">KHÁM PHÁ NHỮNG CHỨC NĂNG ĐANG CÓ</div>'
+        '<h2>Chọn điều bạn muốn tìm hiểu</h2>'
+        f'<nav class="vb-feature-grid" aria-label="Các công cụ VN-Breadth">{cards}</nav>'
+    )
 
 
 def render_home_intro(mode: str = "light"):
+    """User-first explanation with careful financial and data limitations."""
     render_html(
         f"""
-        <section class="vb-home-intro">
-          <div class="vb-section-tag">GIỚI THIỆU DỰ ÁN</div>
-          <h2>VN-Breadth dùng để làm gì?</h2>
-          <p>Với dữ liệu WebSocket từ VPBankS NEO được giải mã Avro và lưu ở SQLite,
-          website giúp người nghiên cứu theo dõi mức độ tham gia của các cổ phiếu
-          vào xu hướng thị trường. Dữ liệu chỉ số, cổ phiếu và số liệu tích lũy
-          được thể hiện bằng biểu đồ, bảng lọc và báo cáo PDF có thể tải về.</p>
-          <p>Điểm quan trọng: <strong>chỉ số tăng không nhất thiết nghĩa là
-          phần lớn cổ phiếu tăng</strong>. VN-Breadth giúp người xem đối chiếu hai chiều
-          thông tin đó, đồng thời hiển thị cảnh báo khi chưa đủ dữ liệu để kết luận.</p>
+        <section class="vb-home-intro" aria-label="Mục đích của VN-Breadth">
+          <div class="vb-section-tag">TẠI SAO CÓ VN-BREADTH?</div>
+          <h2>Đừng chỉ nhìn VNINDEX tăng hay giảm</h2>
+          <p>Khi VNINDEX xanh, bạn dễ nghĩ thị trường đang tích cực.
+          Nhưng nếu số cổ phiếu giảm lại nhiều hơn số cổ phiếu tăng,
+          mức tăng đó <strong>chưa lan tỏa tới đa số mã</strong>.
+          VN-Breadth được xây dựng để giúp nhà đầu tư cá nhân và người học
+          tài chính nhận ra sự khác biệt này bằng dữ liệu có thể kiểm tra lại.</p>
+          <div class="vb-research-notice">
+            <strong>Ví dụ cách đọc:</strong> Chỉ số tăng so với tham chiếu
+            nhưng số mã giảm nhiều hơn số mã tăng. Hệ thống gọi đó là
+            <strong>lệch pha</strong> — một hiện tượng cần quan sát thêm,
+            <strong>không phải lệnh bán hay dự báo giá sẽ giảm</strong>.
+          </div>
+          <div class="vb-section-tag">WEBSITE GIÚP BẠN LÀM GÌ?</div>
+          <h2>Từ câu hỏi thị trường đến bằng chứng cụ thể</h2>
         </section>
         <div class="vb-home-steps">
           <div class="vb-home-step">
-            <span class="vb-step-number">01 · THU THẬP</span>
-            <h3>Nhận và lưu dữ liệu</h3>
-            <p>NEO WebSocket → Avro → SQLite; dữ liệu đã lưu được web đọc ở chế độ chỉ đọc.</p>
+            <span class="vb-step-number">01 · HIỂU THỊ TRƯỜNG</span>
+            <h3>Chỉ số có được nhiều cổ phiếu ủng hộ?</h3>
+            <p>Xem VNINDEX, VN30, số mã tăng/giảm, độ rộng và trạng thái
+            đồng thuận hay lệch pha tại từng mốc đã lưu.</p>
           </div>
           <div class="vb-home-step">
-            <span class="vb-step-number">02 · PHÂN TÍCH</span>
-            <h3>Đánh giá độ rộng</h3>
-            <p>Đối chiếu điểm chỉ số, mã tăng – giảm, Breadth Ratio và các chuỗi đủ độ phủ.</p>
+            <span class="vb-step-number">02 · XEM TỪNG CỔ PHIẾU</span>
+            <h3>Mã bạn quan tâm khác thị trường ra sao?</h3>
+            <p>Tra cứu mã NEO đã ghi nhận, biểu đồ giá, thanh khoản,
+            khối ngoại và đối chiếu mức biến động với chỉ số.</p>
           </div>
           <div class="vb-home-step">
-            <span class="vb-step-number">03 · KHAI THÁC</span>
-            <h3>Tra cứu và báo cáo</h3>
-            <p>Chọn phiên và rổ, đọc biểu đồ tương tác, xuất CSV hoặc PDF thực tế.</p>
+            <span class="vb-step-number">03 · KIỂM CHỨNG &amp; THEO DÕI</span>
+            <h3>Sau một cảnh báo, chuyện gì đã xảy ra?</h3>
+            <p>Đối chiếu những bản tin sau sự kiện, kiểm tra dữ liệu thiếu,
+            xuất báo cáo; có thể dùng Telegram để đăng ký nhận cảnh báo.</p>
           </div>
         </div>
-        <a class="vb-home-cta" href="{page_url("overview", mode)}" target="_self">Khám phá dữ liệu thị trường&nbsp; →</a>
         <div class="vb-research-notice">
-          <strong>Thông tin minh bạch:</strong> VN-Breadth là đồ án nghiên cứu học thuật,
-          không đưa ra khuyến nghị đầu tư. Dữ liệu chỉ phản ánh những phiên và mã thực sự
-          đã thu thập; thời điểm ngoài giờ giao dịch không có nghĩa là feed đang phát bản tin mới.
+          <strong>Dữ liệu và giới hạn:</strong> Nguồn chính là các bản tin
+          VPBankS NEO đã được bộ thu thập lưu lại. Website không khẳng định
+          có đủ mọi cổ phiếu, mọi phút giao dịch hoặc báo giá trực tiếp.
+          Các nhận định mang tính mô tả và hỗ trợ tìm hiểu thị trường,
+          không phải khuyến nghị mua/bán.
         </div>
         """
     )

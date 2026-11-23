@@ -43,7 +43,6 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertEqual(NAV_CHILDREN["history"], (
             ("history", "Lịch sử nhiều phiên"),
             ("comparison", "So sánh VNINDEX–VN30"),
-            ("participation", "MA và phân ngành"),
         ))
         self.assertEqual(NAV_CHILDREN["events"], (
             ("events", "Nhật ký tín hiệu"),
@@ -53,7 +52,7 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertEqual(VALID_PAGES, {
             "home", "overview", "market", "indicators", "history", "stocks",
             "comparison", "events", "reports", "quality", "support",
-            "news", "investigation", "participation", "telegram",
+            "news", "investigation", "telegram",
         })
         self.assertEqual(PAGE_GROUP["market"], "overview")
         self.assertEqual(PAGE_GROUP["comparison"], "history")
@@ -117,7 +116,7 @@ class PurpleThemeTests(unittest.TestCase):
             markup = html.call_args.args[0]
             self.assertEqual(markup.count('class="vb-feature"'), 8)
             self.assertEqual(markup.count('target="_self"'), 8)
-            for page in ("overview", "market", "indicators", "stocks", "comparison", "events", "investigation", "news"):
+            for page in ("overview", "market", "stocks", "comparison", "events", "investigation", "quality", "reports"):
                 self.assertIn(f'href="?page={page}&amp;theme=light"', markup)
 
 
@@ -125,7 +124,7 @@ class PurpleThemeTests(unittest.TestCase):
             render_feature_cards(mode="dark")
             markup = html.call_args.args[0]
             self.assertEqual(markup.count('class="vb-feature"'), 8)
-            for page in ("overview", "market", "indicators", "stocks", "comparison", "events", "investigation", "news"):
+            for page in ("overview", "market", "stocks", "comparison", "events", "investigation", "quality", "reports"):
                 self.assertIn(f'href="?page={page}&amp;theme=dark"', markup)
 
     def test_svg_vector_art_survives_streamlit_sanitization(self):
@@ -185,7 +184,7 @@ class PurpleThemeTests(unittest.TestCase):
         cases = (
             ("market", "overview", ("overview", "market", "indicators")),
             ("indicators", "overview", ("overview", "market", "indicators")),
-            ("comparison", "history", ("history", "comparison", "participation")),
+            ("comparison", "history", ("history", "comparison")),
             ("quality", "events", ("events", "investigation", "quality")),
         )
         for page, parent, children in cases:
@@ -248,9 +247,10 @@ class PurpleThemeTests(unittest.TestCase):
             render_home_hero(mode="dark")
             rendered = html.call_args.args[0]
             self.assertIn('class="vb-illustration"', rendered)
-            self.assertIn("ĐỒ THỊ MINH HỌA", rendered)
+            self.assertIn("MINH HỌA KHÁI NIỆM", rendered)
+            self.assertIn("VNINDEX xanh, nhưng nhiều cổ phiếu vẫn đỏ?", rendered)
             self.assertIn('href="?page=overview&amp;theme=dark"', rendered)
-            self.assertIn('href="?page=reports&amp;theme=dark"', rendered)
+            self.assertIn('href="?page=stocks&amp;theme=dark"', rendered)
 
     def test_support_details_no_inert_links_or_language_toggle(self):
         self.assertIn("nghivhgk24414h@st.uel.edu.vn", self.theme)
