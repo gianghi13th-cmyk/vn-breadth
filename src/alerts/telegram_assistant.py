@@ -542,6 +542,18 @@ DEEP_START = {
     "quality": ("CHẤT LƯỢNG DỮ LIỆU", lambda reader,cache,now:quality_message(reader,now)),
     "status": ("MỐC DỮ LIỆU", lambda reader,cache,now:status_message(reader,now)),
     "help": ("DANH SÁCH LỆNH", lambda reader,cache,now:HELP),
+    "why_vnindex": ("GIẢI THÍCH LỆCH PHA VNINDEX",
+                    lambda reader,cache,now:explain_last_signal(reader,now,"VNINDEX")),
+    "why_vn30": ("GIẢI THÍCH LỆCH PHA VN30",
+                 lambda reader,cache,now:explain_last_signal(reader,now,"VN30")),
+    "brief_vnindex": ("BẢN TIN NHANH VNINDEX",
+                      lambda reader,cache,now:short_brief(reader,now,"VNINDEX")),
+    "brief_vn30": ("BẢN TIN NHANH VN30",
+                   lambda reader,cache,now:short_brief(reader,now,"VN30")),
+    "open_vnindex": ("MỞ WEBSITE PHÂN TÍCH VNINDEX",
+                    lambda reader,cache,now:open_website_message(reader,now,"VNINDEX")),
+    "open_vn30": ("MỞ WEBSITE PHÂN TÍCH VN30",
+                  lambda reader,cache,now:open_website_message(reader,now,"VN30")),
 }
 
 
@@ -565,21 +577,60 @@ def welcome_with_context(target, reader, cache, now):
 
 
 HELP = (
-    "VN-Breadth · Trợ lý đồng hành (khác với website)\\n\\n"
-    "🔔 /watch VNINDEX | /watch VN30 — bật thông báo tự động theo chỉ số\\n"
-    "🔕 /mute VNINDEX | /mute VN30 | /mute ALL — tắt thông báo\\n"
-    "📋 /watchlist — xem đăng ký hiện có\\n"
-    "❓ /why VNINDEX | /why VN30 — giải thích đợt lệch pha gần nhất\\n"
-    "📝 /brief VNINDEX | /brief VN30 — bản tin nhanh có ý nghĩa\\n"
-    "🌐 /open VNINDEX | /open VN30 — trang phân tích web\\n"
-    "🔎 /stock FPT — link tra cứu mã cổ phiếu trên website\\n\\n"
+    "VN-Breadth · Trợ lý đồng hành (khác với website)\n\n"
+    "🔔 /watch VNINDEX | /watch VN30 — bật thông báo tự động theo chỉ số\n"
+    "🔕 /mute VNINDEX | /mute VN30 | /mute ALL — tắt thông báo\n"
+    "📋 /watchlist — xem đăng ký hiện có\n"
+    "❓ /why VNINDEX | /why VN30 — giải thích đợt lệch pha gần nhất\n"
+    "📝 /brief VNINDEX | /brief VN30 — bản tin nhanh có ý nghĩa\n"
+    "🌐 /open VNINDEX | /open VN30 — trang phân tích web\n"
+    "🔎 /stock FPT — link tra cứu mã cổ phiếu trên website\n\n"
     "Tùy chọn khi cần thêm số liệu: /market, /breadth VNINDEX, "
     "/breadth VN30, /alerts VNINDEX, /alerts VN30, "
-    "/chart VNINDEX, /chart VN30, /news, /compare, /quality, /status.\\n\\n"
+    "/chart VNINDEX, /chart VN30, /news, /compare, /quality, /status.\n\n"
     "Người mới không nhận cảnh báo cho đến khi chủ động /watch. "
     "Không có tín hiệu đủ điều kiện thì bot không gửi thông báo. "
     "Kết quả chỉ là phân tích mô tả, không khuyến nghị giao dịch."
 )
+
+
+def contextual_website_link(page, *, date=None, code=None, symbol=None):
+    """Only https public web links, with strict fixed filters."""
+    url = public_dashboard_link(
+        os.environ.get("VNBREADTH_PUBLIC_WEB_URL", ""),
+        page,
+        trading_date=date, index_code=code, symbol=symbol,
+    )
+    return url
+
+
+def open_website_message(reader, now, code="VNINDEX", *, symbol=None):
+    if code not in INDICES:
+        return "Cách dùng: /open VNINDEX hoặc /open VN30."
+    date, rows, count = reader(code,now)
+    page="stocks" if symbol is not None else "events"
+    url=contextual_website_link(page,date=date,code=code,symbol=symbol)
+    if url:
+        if symbol is not None:
+            return (
+                f"🔎 Tra cứu {symbol} trên VN-Breadth Website:\n{url}\n"
+                "Web chỉ có dữ liệu của những mã NEO đã thực sự lưu trong ngày. "
+                "Nếu chưa có bản tin, trang sẽ thông báo rõ."
+            )
+        return (
+            f"🌐 Phân tích {code} trên VN-Breadth Website:\n{url}\n"
+            "Xem biểu đồ theo mốc, trạng thái lệch pha, độ phủ dữ liệu và "
+            "những khoảng thiếu. Hãy đối chiếu ngày giờ của tín hiệu."
+        )
+    suffix=(f" Chọn ngày {date} và mã {symbol}." if symbol else
+            f" Chọn {code} và ngày {date}." if date else "")
+    return (
+        "Website chưa có địa chỉ HTTPS công khai nên Telegram không thể "
+        "tạo link dùng cho tất cả mọi người. Nếu bạn quản trị VPS, "
+        "mở website qua VS Code Port Forward ở "
+        "http://localhost:8502/?page="+page+"."
+        +suffix+" Không chia sẻ địa chỉ localhost như đường dẫn công khai."
+    )
 
 
 def command_response(text, reader, cache, now):
@@ -596,6 +647,33 @@ def command_response(text, reader, cache, now):
         return HELP
     if command == "market":
         return HELP if args else market_message(reader, now)
+    if command in ("watch","mute","watchlist"):
+        return (
+            "Lệnh thay đổi đăng ký được xử lý riêng cho chính chat Telegram "
+            "của bạn. Hãy gửi /watch VNINDEX, /watch VN30, /mute ALL "
+            "hoặc /watchlist trực tiếp trong chat."
+        )
+    if command in ("why","brief","open"):
+        code=args.upper() if args else "VNINDEX"
+        if code not in INDICES:
+            return f"Cách dùng: /{command} VNINDEX hoặc /{command} VN30."
+        if command=="why":
+            result=explain_last_signal(reader,now,code)
+            date,rows,raw=reader(code,now)
+            link=contextual_website_link("events",date=date,code=code)
+            return result+("\n\n🌐 Xem biểu đồ và kiểm chứng: "+link if link else "")
+        if command=="brief":
+            result=short_brief(reader,now,code)
+            date,rows,raw=reader(code,now)
+            link=contextual_website_link("overview",date=date,code=code)
+            return result+("\n\n🌐 Phân tích sâu: "+link if link else "")
+        return open_website_message(reader,now,code)
+    if command=="stock":
+        from src.analytics.ws_stock_insights import clean_stock_symbol
+        symbol=clean_stock_symbol(args)
+        if symbol is None:
+            return "Cách dùng: /stock FPT hoặc /stock HPG. Chỉ nhập một mã."
+        return open_website_message(reader,now,"VNINDEX",symbol=symbol)
     if command in ("breadth", "alerts", "chart"):
         code = args.upper() if args else "VNINDEX"
         if code not in INDICES:
