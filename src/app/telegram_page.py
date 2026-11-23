@@ -40,8 +40,7 @@ def render_telegram_teaser():
                                use_container_width=True)
             else:
                 st.info("Chưa đăng ký liên kết bot trên web.")
-        st.page_link("?page=telegram", label="Xem cách dùng và toàn bộ lệnh Telegram",
-                     icon="💬")
+        st.markdown("[**Xem cách dùng và toàn bộ lệnh Telegram**](?page=telegram)")
 
 
 def render_telegram_page():
@@ -104,7 +103,6 @@ def render_telegram_page():
                         st.link_button(
                             "Mở trong Telegram", bot_deep_link(username, target),
                             use_container_width=True,
-                            key=f"telegram_{target}",
                         )
                     else:
                         st.caption("Có thể dùng khi liên kết bot được cấu hình.")
