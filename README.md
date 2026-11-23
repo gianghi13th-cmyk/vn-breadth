@@ -164,6 +164,26 @@ Một số kiểm thử có thể cần cấu hình và thư viện ngoài. Khi 
 | `tests/` | Kiểm thử độc lập |
 | `docs/` | Hướng dẫn triển khai |
 
+## Detect → Explain → Verify · Mở rộng có kiểm chứng
+
+**Đã bổ sung vào source:** thống nhất phút quan sát giữa web và PDF, không nối
+đường qua giờ nghỉ trưa/gap; thẻ Market Breadth Health giải thích bằng số liệu;
+màn hình điều tra một đợt lệch pha với hậu kiểm +10/+15/+30 phút;
+trang RSS tin tức có nguồn và mốc công bố; Telegram notifier tự chọn bật
+và chống gửi lặp; phân tích tỷ lệ cổ phiếu trên MA20/50/200/phân ngành chỉ
+khi có CSV giá đóng cửa lịch sử thật.
+
+Các trang mới: Investigation ở nhóm Kiểm chứng, MA và phân ngành ở Phân tích,
+Tin tức ở thanh điều hướng chính. RSS không lưu bài và ảnh xuống đĩa.
+Telegram không được kích hoạt chỉ nhờ cập nhật GitHub; người vận hành phải
+cấu hình token/chat ID và bật timer. Không có token, hệ thống không gửi tin.
+MA sẽ hiển thị trạng thái **chưa có dữ liệu** nếu chưa nạp lịch sử hợp lệ;
+không dùng giá mô phỏng. Mọi cảnh báo dựa trên quan sát đã lưu, không dự báo
+hoặc xác nhận nguyên nhân từ tin tức.
+
+Hướng dẫn triển khai, cấu hình bảo mật và kiểm thử:
+[docs/INVESTIGATION_NEWS_ALERTS.md](docs/INVESTIGATION_NEWS_ALERTS.md).
+
 ## Hạn chế và nguyên tắc khoa học
 
 - Lịch sử ít phiên không đủ căn cứ để ước lượng khả năng dự báo; **không trình bày tín hiệu như tiên đoán**.
