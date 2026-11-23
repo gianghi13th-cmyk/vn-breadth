@@ -1,0 +1,12 @@
+[Unit]
+Description=VN-Breadth optional Telegram check every five minutes
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=false
+Unit=vn-breadth-telegram.service
+
+[Install]
+WantedBy=timers.target
