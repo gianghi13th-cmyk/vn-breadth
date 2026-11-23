@@ -192,3 +192,16 @@ Hướng dẫn triển khai, cấu hình bảo mật và kiểm thử:
 - Không cộng dồn các `total_value` của snapshot; đây đã là số lũy kế.
 - Khi giao dịch ít, một số mã không có bản tin, không đồng nghĩa mã không giao dịch.
 - Trước khi nộp: thu thập và kiểm chứng >=5 phiên (ưu tiên 10), chạy tests, ghi log và hình ảnh bằng chứng, thực hiện video demo, viết báo cáo độc lập và cung cấp nguồn dữ liệu/phương pháp.
+
+## Telegram Assistant: tra cứu hai chiều (tùy chọn)
+
+Ngoài timer cảnh báo lệch pha 5 phút/lần, dự án có dịch vụ Telegram
+**tương tác** độc lập. Với token/chat ID được lưu an toàn trên VPS,
+người sử dụng có thể gửi các lệnh /market, /breadth [VNINDEX|VN30],
+/alerts [VNINDEX|VN30], /news [từ khóa], /help và /start.
+Kết quả là dữ liệu WebSocket đã lưu hoặc tiêu đề RSS dẫn nguồn;
+không tự phát lệnh đầu tư, không coi dữ liệu cũ là trực tiếp và
+không khẳng định quan hệ nhân quả giữa tin tức với giá.
+
+Dịch vụ này chưa được bật chỉ bởi cập nhật GitHub. Xem các bước cài
+systemd trong [hướng dẫn Telegram](docs/INVESTIGATION_NEWS_ALERTS.md#6-telegram-interactive-assistant-new-explicitly-enabled).

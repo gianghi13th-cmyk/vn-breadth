@@ -66,3 +66,74 @@ Test pages overview, market, investigation, news, participation and quality.
 Compare eligible-minute and Breadth counts with the exported PDF.
 Inspect plot breaks and PDF visually; check RSS network and timezone on VPS.
 Telegram is inert unless credentials and timer are both configured.
+
+## 6. Telegram interactive assistant (new, explicitly enabled)
+
+An additional **independent systemd service** supports user-initiated commands
+with outbound Telegram Bot API long polling. It does **not** replace or disable
+the original scheduled alert timer. Both services may use the same token:
+the old timer only calls sendMessage; the assistant alone calls getUpdates.
+
+Commands:
+- /start and /help: instructions.
+- /market: newest actual, persisted market minute from VNINDEX AND VN30,
+  with value, reference percent change, advances/declines/unchanged, A-D,
+  last-source timestamp and in-session eligible-minute count.
+- /breadth [VNINDEX|VN30]: last Breadth Ratio, status, mean Breadth, and
+  observed counts (default VNINDEX).
+- /alerts [VNINDEX|VN30]: up to five newest episodes with >=2 source points
+  from the most recent saved session. This is a retrospective **event log**,
+  not a log of delivered Telegram pushes.
+- /news [optional keyword]: at most five recent RSS headlines with publication
+  timestamp, source and original link. Reuses src.news.rss_context; caches
+  15 minutes in the assistant process; not an AI forecast.
+
+All source minute calculations match the website/PDF; no lunch filling,
+and no inferred last official closing price. If the last session is from
+a prior date, the bot marks it as such. Headlines are unverified RSS
+metadata and do not establish that news caused price changes.
+
+**Security:** only the private chat whose chat.id **and from.id** both match
+VNBREADTH_TELEGRAM_CHAT_ID is answered; all other/group chats are silently
+ignored. No inbound web server, no new firewall port, no NEO write operations,
+no secrets or message text in service logs. Telegram offset is recorded
+in data/telegram_assistant_state.db, separate from the market database.
+The first launch skips very old backlogged requests to avoid replaying /start.
+The existing chat ID and token in /etc/vn-breadth/telegram.env are reused
+automatically via systemd EnvironmentFile. Never paste a real bot token
+or chat ID into GitHub.
+
+**Deployment from VS Code SSH Terminal (after git pull and tests):**
+
+    cd /root/neo-api-project
+    sudo cp deploy/vn-breadth-telegram-assistant.service /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now vn-breadth-telegram-assistant.service
+    sudo systemctl status vn-breadth-telegram-assistant.service --no-pager
+    sudo journalctl -u vn-breadth-telegram-assistant.service -n 30 --no-pager
+
+Expected status for this **long-running** process: active (running).
+The old notification timer continues with status active (waiting):
+    sudo systemctl status vn-breadth-telegram.timer --no-pager
+
+Inside the bot's **private** Telegram chat, send /start then /market,
+/breadth VN30, /alerts and /news. When the market is closed, /market
+reports the last saved observations and DOES NOT claim a current quote.
+No data produces an explicit "not available" message rather than fictitious
+numbers.
+
+To stop only interactive commands (not automatic pushes):
+    sudo systemctl disable --now vn-breadth-telegram-assistant.service
+
+**Troubleshooting:** A Telegram webhook and getUpdates long polling cannot
+operate simultaneously; check any existing webhook/integration before
+enabling this service. Never run a second getUpdates consumer for the same bot.
+If you have a webhook, coordinate removing it through your own authorized
+Bot API management process; the service intentionally does not delete it.
+If the service reports network errors, inspect outbound HTTPS access and
+Telegram reachability. If the app says no data, check persisted NEO collector
+and SQLite health separately: this assistant does not start the collector.
+
+Optional local smoke and regression suite:
+    .venv/bin/python -m unittest tests.test_telegram_assistant -v
+    .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
