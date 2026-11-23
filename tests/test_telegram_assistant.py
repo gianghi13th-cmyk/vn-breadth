@@ -81,7 +81,7 @@ class TelegramAssistantTests(TestCase):
         msg=command_response("/breadth VN30",reader,FakeCache(),NOW)
         self.assertIn("VN30 · Độ rộng",msg)
         self.assertIn("2/4",msg)
-        self.assertIn("4/4",msg)
+        self.assertIn("4 phút hợp lệ",msg)
         self.assertIn("mốc",msg.lower())
         self.assertIn("không dự báo",msg)
         self.assertIn("66.7%",msg)
