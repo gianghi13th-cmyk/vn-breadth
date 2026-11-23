@@ -23,6 +23,11 @@ from src.analytics.ws_deep_analysis import (
 from src.analytics.ws_breadth_analysis import session_is_well_covered
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_stock_insights import clean_stock_symbol
+from src.analytics.ws_heatmap_pagination import (
+    HEATMAP_PAGE_SIZE, heatmap_page_count, ordered_heatmap_items,
+    slice_heatmap_page,
+)
+from src.app.ws_stock_lookup import render_stock_analysis
 from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -207,7 +212,10 @@ def render_timeline(df, mode="light"):
                "Kết quả không cho biết độ mạnh hay khả năng dự báo của tín hiệu.")
 
 
-def render_stock_distribution(stock_df, group_name, mode="light"):
+def render_stock_distribution(
+    stock_df, group_name, mode="light", *,
+    query=None, chosen_date="", chosen_index="VNINDEX", index_df=None,
+):
     """3. Real distributions, liquidity and foreign-flow views of received stocks."""
     st.subheader("Phân phối biến động cổ phiếu")
     stats = stock_distribution(stock_df.to_dict("records"))
@@ -264,23 +272,40 @@ def render_stock_distribution(stock_df, group_name, mode="light"):
         "Bản đồ biến động", "Thanh khoản", "Dòng tiền ngoại"
     ])
     with tab_a:
-        items=[row for row in stats["items"] if row["_change"] is not None]
-        # Showing the signed return inside each cell avoids forcing visitors
-        # to infer numerical performance from the purple/red shading alone.
-        items.sort(key=lambda r:(abs(r["_change"]),str(r.get("symbol",""))),reverse=True)
-        limited=items[:72]
-        if limited:
+        items=ordered_heatmap_items(stats["items"])
+        if items:
+            total_pages=heatmap_page_count(items)
+            st.write(
+                f"**{len(items)} mã có % biến động hợp lệ** trong nhóm "
+                f"**{group_name}** và ngày đang chọn. Bản đồ chia "
+                f"{total_pages} trang, mỗi trang nhiều nhất "
+                f"{HEATMAP_PAGE_SIZE} mã. Không bỏ các mã biến động nhỏ."
+            )
+            if total_pages>1:
+                page=st.selectbox(
+                    "Chọn trang bản đồ nhiệt",
+                    list(range(1,total_pages+1)),
+                    format_func=lambda value: (
+                        f"Trang {value}/{total_pages} — mã "
+                        f"{(value-1)*HEATMAP_PAGE_SIZE+1}–"
+                        f"{min(value*HEATMAP_PAGE_SIZE,len(items))}"
+                    ),
+                    key=f"ws_heatmap_page_{chosen_date}_{group_name}",
+                )
+            else:
+                page=1
+            limited=slice_heatmap_page(items,int(page))
             cols=9
             nrows=math.ceil(len(limited)/cols)
             labels,z=[],[]
             for row_index in range(nrows):
                 chunk=limited[row_index*cols:(row_index+1)*cols]
                 labels.append([
-                    f"{str(p.get('symbol',''))}<br>"
-                    f"{p['_change']:+.2f}%".replace(".",",")
-                    for p in chunk
+                    f"{str(item['symbol'])}<br>"
+                    f"{item['_change']:+.2f}%".replace(".",",")
+                    for item in chunk
                 ]+[""]*(cols-len(chunk)))
-                z.append([p["_change"] for p in chunk]+[None]*(cols-len(chunk)))
+                z.append([item["_change"] for item in chunk]+[None]*(cols-len(chunk)))
             figure=go.Figure(go.Heatmap(
                 z=z,text=labels,xgap=4,ygap=4,zmid=0,
                 colorscale=[[0,"#BF5067"],[.5,"#EFEAF2"],[1,"#6E4396"]],
@@ -293,28 +318,47 @@ def render_stock_distribution(stock_df, group_name, mode="light"):
             figure.update_yaxes(visible=False,autorange="reversed")
             st.plotly_chart(figure,use_container_width=True)
             st.caption(
-                "Mỗi ô thể hiện mã và % thay đổi so tham chiếu ở bản tin "
-                "cuối đã lưu của mã đó. Tối đa 72 mã, sắp theo mức biến động "
-                "tuyệt đối. Ô bằng nhau, KHÔNG đại diện cho vốn hóa hay "
-                "mức đóng góp vào chỉ số."
+                "Xếp mã theo mức biến động tuyệt đối lớn nhất trước: tăng "
+                "6,9% và giảm 6,9% đều đứng trên mã biến động 2%. "
+                "Mỗi mã chỉ xuất hiện một lần, theo bản tin cuối đã lưu "
+                "trong ngày. Các ô bằng nhau, không thể hiện vốn hóa "
+                "hay mức đóng góp vào VNINDEX/VN30. Bạn có thể chuyển trang "
+                "để xem toàn bộ mã hợp lệ trong tập đã thu."
             )
-            options=sorted({
-                str(item.get("symbol") or "") for item in limited
-                if clean_stock_symbol(str(item.get("symbol") or "")) is not None
-            })
-            if options:
-                selected=st.selectbox(
-                    "Mở phân tích chi tiết một mã trong bản đồ",
-                    options, key="ws_heatmap_lookup",
+            # Searchable native selectbox contains every ticker in the
+            # selected source sample, not just the current page's 72 tiles.
+            options=sorted(item["symbol"] for item in items)
+            selected=st.selectbox(
+                "Chọn một mã bất kỳ trong toàn bộ danh sách đã lưu",
+                options,
+                key=f"ws_heatmap_lookup_{chosen_date}_{group_name}",
+            )
+            opened_key=f"ws_heatmap_opened_{chosen_date}_{group_name}"
+            if st.button(
+                f"Hiện biểu đồ và phân tích {selected} ngay bên dưới",
+                key=f"ws_heatmap_open_{chosen_date}_{group_name}",
+                type="primary",
+            ) and query is not None and index_df is not None:
+                st.session_state[opened_key]=selected
+            opened=st.session_state.get(opened_key)
+            if (opened in options and query is not None
+                    and index_df is not None):
+                st.markdown("---")
+                st.markdown(f"### Phân tích chi tiết mã {opened}")
+                st.caption(
+                    f"Đang xem mã {opened}, ngày {chosen_date}, "
+                    f"đối chiếu với {chosen_index}. Biểu đồ và nhận định "
+                    "ngay tại đây, không cần cuộn ngược lên đầu trang."
                 )
-                if st.button("Xem biểu đồ và phân tích "+selected,
-                             key="ws_heatmap_open"):
-                    # The stock detail view validates this symbol again
-                    # before passing it to a parameterized read-only query.
-                    st.query_params["symbol"]=selected
-                    st.rerun()
+                render_stock_analysis(
+                    query,chosen_date,chosen_index,index_df,opened,
+                )
         else:
-            st.info("Chưa có % biến động hợp lệ để tạo bản đồ các mã trong mẫu.")
+            st.info(
+                "Không có cổ phiếu nào có % biến động hợp lệ trong ngày "
+                "và nhóm đang chọn, nên chưa thể dựng bản đồ nhiệt. "
+                "Điều này không chứng minh cổ phiếu không giao dịch."
+            )
     with tab_b:
         if stats["liquid"]:
             liquid = pd.DataFrame(stats["liquid"])
