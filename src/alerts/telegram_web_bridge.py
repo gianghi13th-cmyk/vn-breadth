@@ -34,6 +34,15 @@ LINK_TARGETS = {
     "quality": "quality",
     "status": "status",
     "help": "help",
+    "watch_vnindex": "watch_vnindex",
+    "watch_vn30": "watch_vn30",
+    "why_vnindex": "why_vnindex",
+    "why_vn30": "why_vn30",
+    "brief_vnindex": "brief_vnindex",
+    "brief_vn30": "brief_vn30",
+    "watchlist": "watchlist",
+    "open_vnindex": "open_vnindex",
+    "open_vn30": "open_vn30",
 }
 
 
@@ -92,8 +101,14 @@ def bot_deep_link(username, target="start"):
     return f"https://t.me/{clean}?start={LINK_TARGETS[target]}"
 
 
-def public_dashboard_link(raw_url, page="overview"):
-    """Safe optional /website reply: no localhost, embedded credentials or http."""
+def public_dashboard_link(raw_url, page="overview", *,
+                          trading_date=None, index_code=None, symbol=None):
+    """Verified public HTTPS URL, fixed page, validated optional market filters.
+
+    Never expose a localhost/privileged address or user-supplied redirect.
+    The Telegram bot uses this for a contextual link to the web analysis.
+    """
+    from datetime import date
     from urllib.parse import urlencode, urlunparse, parse_qsl
     if not isinstance(raw_url, str) or not raw_url.strip():
         return None
@@ -109,14 +124,31 @@ def public_dashboard_link(raw_url, page="overview"):
                 return None
         except ValueError:
             pass
-        if page not in ("overview", "market", "news", "events", "quality"):
+        if page not in ("overview","market","news","events","quality",
+                        "stocks","investigation","comparison"):
             return None
-        provided = dict(parse_qsl(value.query, keep_blank_values=False))
-        # Never copy arbitrary query parameters from an operator's configured URL.
-        query = {"page": page}
-        if provided.get("theme") in ("light", "dark"):
-            query["theme"] = provided["theme"]
-        return urlunparse((value.scheme, value.netloc, value.path, "",
-                           urlencode(query), ""))
-    except ValueError:
+        provided = dict(parse_qsl(value.query,keep_blank_values=False))
+        query = {"page":page}
+        if provided.get("theme") in ("light","dark"):
+            query["theme"]=provided["theme"]
+        if trading_date is not None:
+            if not isinstance(trading_date,str):
+                return None
+            if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",trading_date):
+                return None
+            if date.fromisoformat(trading_date).isoformat()!=trading_date:
+                return None
+            query["date"]=trading_date
+        if index_code is not None:
+            if index_code not in ("VNINDEX","VN30"):
+                return None
+            query["index"]=index_code
+        if symbol is not None:
+            from src.analytics.ws_stock_insights import clean_stock_symbol
+            if page!="stocks" or clean_stock_symbol(symbol)!=symbol:
+                return None
+            query["symbol"]=symbol
+        return urlunparse((value.scheme,value.netloc,value.path,"",
+                           urlencode(query),""))
+    except (ValueError,OverflowError):
         return None
