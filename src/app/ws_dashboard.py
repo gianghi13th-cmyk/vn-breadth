@@ -561,40 +561,99 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     mime="text/csv",
                 )
         else:
-            st.subheader("Xuất báo cáo phân tích PDF")
-            st.caption(
-                "Báo cáo phong cách VN-Breadth tím – cam, có trang bìa và các phần "
-                "nhận định điều hành, diễn biến nội phiên, chỉ báo, lịch sử, cổ phiếu, "
-                "kiểm chứng độ phủ và phương pháp. "
-                "Bao gồm timeline lệch pha, phân phối cổ phiếu, so sánh VNINDEX–VN30, "
-                "hậu kiểm tín hiệu và chất lượng dữ liệu theo từng chỉ số. "
-                "Chỉ sử dụng SQLite đã lưu; thiếu dữ liệu sẽ nêu rõ, không suy đoán."
+            st.subheader("Xuất báo cáo VN-Breadth từ dữ liệu đang xem")
+            st.write(
+                "Báo cáo PDF là bản ghi cố định của kết quả phân tích theo "
+                "**ngày, chỉ số và nhóm cổ phiếu đang chọn**. Bạn có thể "
+                "tải bản tin nhanh để chia sẻ, xem báo cáo chuyên sâu để "
+                "kiểm chứng, hoặc phân tích riêng một mã đã có dữ liệu NEO."
             )
+            st.caption(
+                "Nội dung PDF sử dụng cùng các quy tắc với website: "
+                "độ rộng, trạng thái đồng thuận/lệch pha, hậu kiểm theo mốc "
+                "nguồn, xếp hạng chỉ trong tập cổ phiếu đã lưu và độ phủ dữ liệu. "
+                "Không bao gồm MA Participation (chưa có đủ giá đóng cửa lịch sử). "
+                "Không dùng dữ liệu giả hoặc coi cảnh báo là tín hiệu mua/bán."
+            )
+            from src.reports.pdf_sections import build_section_pdf, SECTION_TITLES
             report_options = {
-                "Báo cáo tổng hợp (toàn bộ)": "full",
-                "1. Nhận định điều hành": "overview",
-                "2. Chỉ báo và diễn biến nội phiên": "indicators",
-                "3. Timeline cảnh báo lệch pha": "timeline",
-                "4. Lịch sử 5–10 phiên": "history",
-                "5. So sánh VNINDEX–VN30": "comparison",
-                "6. Cổ phiếu và độ bao phủ": "stocks",
-                "7. Phân phối và dòng tiền": "distribution",
-                "8. Nhật ký hậu kiểm tín hiệu": "events",
-                "9. Chất lượng dữ liệu chuyên sâu": "quality",
+                "Bản tin nhanh theo phiên (nên xem trước)": "brief",
+                "Báo cáo phân tích chuyên sâu (toàn bộ)": "full",
+                "Phân tích một mã cổ phiếu đã lưu": "ticker",
+                "1. Nhận định tổng quan và độ rộng": "overview",
+                "2. Diễn biến và chỉ báo nội phiên": "indicators",
+                "3. Nhật ký cảnh báo lệch pha": "timeline",
+                "4. Lịch sử nhiều phiên đã lưu": "history",
+                "5. So sánh VNINDEX và VN30": "comparison",
+                "6. Cổ phiếu và độ phủ dữ liệu": "stocks",
+                "7. Bản đồ biến động, thanh khoản và khối ngoại": "distribution",
+                "8. Hậu kiểm những đợt lệch pha": "events",
+                "9. Kiểm tra chất lượng dữ liệu": "quality",
             }
-            report_label = st.selectbox("Nội dung PDF cần xuất",
-                                        list(report_options), key="ws_report_section")
+            assert set(report_options.values()) == set(SECTION_TITLES)
+            report_label = st.selectbox(
+                "Bạn muốn lưu kết quả phân tích nào?",
+                list(report_options), key="ws_report_section",
+            )
             report_section = report_options[report_label]
-            if report_section in ("history", "indicators"):
-                st.caption("Phân tích nhiều phiên chỉ dùng ngày đạt độ phủ thời gian sơ bộ. "
-                           "Nếu chưa đủ phiên, PDF sẽ giải thích thay vì tạo kết luận giả.")
-            from src.reports.pdf_sections import build_section_pdf
+            if report_section in ("history", "indicators","full"):
+                st.caption(
+                    "Phân tích nhiều phiên cần đủ các ngày có dữ liệu và đạt "
+                    "độ phủ sơ bộ. Nếu thiếu, PDF sẽ nêu giới hạn thay vì "
+                    "suy đoán kết quả."
+                )
+            selected_pdf_symbol = None
+            if report_section in ("ticker", "full"):
+                from src.analytics.ws_stock_insights import clean_stock_symbol
+                pdf_symbols = sorted({
+                    str(item.get("symbol") or "").upper()
+                    for item in pdf_stock_rows
+                    if clean_stock_symbol(item.get("symbol")) is not None
+                })
+                if not pdf_symbols:
+                    st.info(
+                        "Nhóm cổ phiếu/ngày đã chọn chưa có mã hợp lệ. "
+                        "Phần phân tích theo mã sẽ báo rõ thiếu dữ liệu."
+                    )
+                else:
+                    attach = (report_section == "ticker" or st.checkbox(
+                        "Kèm phân tích một mã cổ phiếu trong báo cáo chuyên sâu",
+                        value=False, key="ws_pdf_include_ticker",
+                    ))
+                    if attach:
+                        selected_pdf_symbol = st.selectbox(
+                            "Chọn mã cần đối chiếu với " + chosen_index,
+                            pdf_symbols,
+                            key="ws_pdf_ticker_" + chosen_date + "_"
+                                + chosen_index + "_" + group_choice,
+                        )
+                        st.caption(
+                            "Giá và % thay đổi của mã lấy từ bản tin NEO đã lưu; "
+                            "so sánh với chỉ số dùng nguồn gần trước đó "
+                            "không quá 5 phút, không nhìn trước dữ liệu."
+                        )
+            detail_stock_rows = []
+            if selected_pdf_symbol:
+                detail_df = query(
+                    """SELECT symbol, observed_date, minute_bucket, received_at,
+                              close_price, ref_price, percent_price_change,
+                              total_trading_volume, total_trading_value,
+                              foreign_net_value
+                       FROM ws_stock_snapshots
+                       WHERE observed_date=? AND symbol=?
+                       ORDER BY minute_bucket, received_at""",
+                    (chosen_date, selected_pdf_symbol),
+                )
+                detail_stock_rows = (
+                    detail_df.to_dict("records") if not detail_df.empty else []
+                )
             report_history_df = daily_close_rows(chosen_index)
             report_history = report_history_df.loc[
                 report_history_df["trading_date"] <= chosen_date
             ].to_dict("records") if not report_history_df.empty else []
             catalog_info = {"expected": expected_count,
-                            "as_of": universe_day, "source": source}
+                            "as_of": universe_day, "source": source,
+                            "group": group_choice}
             # Two-index observations for genuine paired-minute comparison
             # and separate source coverage. Read-only and date-bounded.
             comparison_df = query("""
@@ -624,6 +683,8 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 index_rows=df.to_dict("records"), history_rows=report_history,
                 stock_rows=pdf_stock_rows, membership=catalog_info,
                 compare_rows=comparison_rows, event_rows=event_rows,
+                selected_symbol=selected_pdf_symbol,
+                stock_detail_rows=detail_stock_rows,
             )
             st.download_button(
                 "📄 Tải PDF: " + report_label,
