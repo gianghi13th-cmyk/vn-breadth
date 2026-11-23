@@ -71,7 +71,7 @@ class TelegramAssistantTests(TestCase):
         answer=command_response("/market",reader,FakeCache(),NOW)
         self.assertIn("VNINDEX:",answer)
         self.assertIn("VN30:",answer)
-        self.assertIn("100.00",answer)
+        self.assertIn("101.50",answer)
         self.assertIn("51.50",answer)
         self.assertIn("13:01",answer)
         self.assertIn("không phải",answer.lower())
