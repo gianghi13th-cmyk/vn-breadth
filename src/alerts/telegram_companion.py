@@ -190,10 +190,12 @@ def explain_last_signal(reader,now,code):
     )
     ad=finite(event.get("ad_start"))
     breadth=finite(event.get("breadth_start"))
+    breadth_text=(f"{breadth:.1f}".replace(".",",")
+                  if breadth is not None else None)
     evidence=(
         f"Chênh lệch mã tăng trừ mã giảm (A−D) ở đầu đợt: "
-        f"{ad:+.0f} mã; tỷ lệ mã tăng: {breadth:.1f}%.".replace(".",",")
-        if ad is not None and breadth is not None else
+        f"{ad:+.0f} mã; tỷ lệ mã tăng: {breadth_text}%."
+        if ad is not None and breadth_text is not None else
         "Đợt này chưa đủ trường dữ liệu để nêu A−D hoặc tỷ lệ mã tăng."
     )
     last_time=datetime.fromisoformat(str(rows[-1].get("minute_bucket")))
