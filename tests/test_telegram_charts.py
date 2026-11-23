@@ -92,6 +92,7 @@ class TelegramChartTests(TestCase):
                 incoming(5,GUEST,"/start help"),
                 incoming(6,GUEST,"/chart WRONG"),
                 incoming(7,GUEST,"/breadth VN30",kind="group"),
+                incoming(8,ADMIN,"/market"),
             ]
             result=handle_updates(
                 updates,cursor=cursor,allowed_chat_id=ADMIN,
@@ -99,14 +100,15 @@ class TelegramChartTests(TestCase):
                 send_chart=lambda code,*,recipient:photos.append((recipient,code)) or True,
                 reader=reader,cache=None,now=NOW,public_mode=True,
             )
-            self.assertEqual(result,6)
+            self.assertEqual(result,7)
             self.assertEqual(photos,[
                 (GUEST,"VN30"),(ADMIN,"VNINDEX"),
                 (GUEST,"VNINDEX"),(GUEST,"VN30"),
+                (ADMIN,"VNINDEX"),(ADMIN,"VN30"),
             ])
-            self.assertEqual(cursor.get(),7)
+            self.assertEqual(cursor.get(),8)
             self.assertTrue(all(recipient in (ADMIN,GUEST) for recipient,_ in sent))
-            self.assertEqual(len(sent),6)
+            self.assertEqual(len(sent),7)
             self.assertTrue(any("ĐỌC NHANH BẢN TIN" in text for _,text in sent))
             self.assertTrue(any("NHẬN ĐỊNH THỊ TRƯỜNG" in text for _,text in sent))
 
