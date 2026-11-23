@@ -42,6 +42,7 @@ from src.app.ws_product_pages import (
     render_ma_participation,
 )
 from src.app.telegram_page import render_telegram_page, render_telegram_teaser
+from src.app.ws_stock_lookup import render_stock_lookup
 
 STOCK_CONFIG = ROOT / "config" / "vn30_symbols.txt"
 
@@ -504,12 +505,19 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                    total_trading_volume, total_trading_value, foreign_net_value
             FROM ranked WHERE rk=1 ORDER BY symbol
         """, (chosen_date,))
+        # A ticker lookup covers ALL observed symbols, regardless of the
+        # currently selected index-membership table filter.
+        observed_stock_symbols = (
+            stock_df["symbol"].astype(str).tolist() if not stock_df.empty else []
+        )
         if selected_symbols is not None and not stock_df.empty:
             stock_df = stock_df[stock_df["symbol"].isin(selected_symbols)].copy()
         expected_count = len(selected_symbols) if selected_symbols is not None else None
         pdf_stock_rows = stock_df.to_dict("records") if not stock_df.empty else []
 
         if page == "stocks":
+            render_stock_lookup(query,chosen_date,chosen_index,df,
+                                observed_stock_symbols)
             if expected_count:
                 st.metric("Số mã có dữ liệu / danh sách thành phần",
                           f"{len(stock_df):,} / {expected_count:,}")
@@ -699,6 +707,17 @@ def dashboard():
         f"**{n_covered} ngày đạt độ phủ sơ bộ** · "
         "Nguồn: VPBankS NEO → Avro → SQLite · Tự cập nhật mỗi 30 giây khi mở trang."
     )
+    # Bot deep links may specify a known historical session/index. Apply
+    # the selection only when the link target changes; otherwise leave the
+    # visitor's subsequent Streamlit filter changes untouched.
+    request_day=str(st.query_params.get("date",""))
+    request_index=str(st.query_params.get("index","")).upper()
+    if request_day in dates and request_index in ("VNINDEX","VN30"):
+        target=(page,request_day,request_index)
+        if st.session_state.get("vb_last_link_target")!=target:
+            st.session_state["ws_date"]=request_day
+            st.session_state["ws_index"]=request_index
+            st.session_state["vb_last_link_target"]=target
     left, right = st.columns(2)
     with left:
         chosen_date = st.selectbox("Ngày giao dịch", dates, key="ws_date")
