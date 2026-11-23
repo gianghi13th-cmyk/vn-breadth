@@ -143,6 +143,15 @@ def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
     return result.get("result")
 
 
+def send_assistant_message(token, chat_id, message, *, api=telegram_api):
+    """Welcome gets Telegram-native buttons; all analytic replies stay plain text."""
+    payload = {"chat_id": chat_id, "text": message[:3900]}
+    if message == WELCOME:
+        payload["parse_mode"] = "HTML"
+        payload["reply_markup"] = welcome_keyboard()
+    return bool(api(token, "sendMessage", payload, timeout=12))
+
+
 def read_index_rows(index_code, now=None, *, db_path=DATA_DB):
     """Latest stored session not after now, index code strictly allowlisted."""
     if index_code not in INDICES:
@@ -438,11 +447,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
         return read_index_rows(code, now, db_path=source_db)
 
     def send(message):
-        payload = {"chat_id": chat_id, "text": message[:3900]}
-        if message == WELCOME:
-            payload["parse_mode"] = "HTML"
-            payload["reply_markup"] = welcome_keyboard()
-        return bool(telegram_api(token, "sendMessage", payload, timeout=12))
+        return send_assistant_message(token, chat_id, message)
 
     try:
         try:
