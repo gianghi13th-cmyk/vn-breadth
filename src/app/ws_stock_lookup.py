@@ -9,7 +9,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.analytics.ws_stock_insights import clean_stock_symbol, stock_story
+from src.analytics.ws_stock_insights import (
+    clean_stock_symbol, stock_story, format_vn_number,
+)
 
 
 def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
@@ -92,8 +94,11 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
     price=result["price"]
     pct=result["change"]
     a,b,c,d=st.columns(4)
-    a.metric("Giá NEO gần nhất",f'{price:,.0f} đ/CP' if price is not None else "—")
-    b.metric("So với tham chiếu",f'{pct:+.2f}%' if pct is not None else "—")
+    a.metric("Giá NEO gần nhất",
+             f'{format_vn_number(price,0)} đồng/CP' if price is not None else "—")
+    b.metric("So với tham chiếu",
+             ('+' if pct>0 else '')+format_vn_number(pct,2)+'%'
+             if pct is not None else "—")
     c.metric("Số mốc 5 phút có bản tin",result["observations"])
     d.metric("Giờ VPS nhận bản tin",result["received"].strftime("%H:%M:%S"))
 
@@ -130,6 +135,11 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
         st.markdown("#### 1. Cổ phiếu đang diễn biến ra sao?")
         st.write(result["snapshot"])
         st.markdown(f"#### 2. So với {chosen_index} tại mốc gần nhất")
+        st.caption(
+            f"Đây là so sánh theo thời điểm gần nhau trong dữ liệu đã lưu. "
+            f"Không có nghĩa mã {code} bắt buộc thuộc rổ {chosen_index}, "
+            "và cũng không chứng minh cổ phiếu sẽ tăng/giảm trong tương lai."
+        )
         st.write(result["comparison"])
         st.markdown("#### 3. Thanh khoản và giao dịch khối ngoại")
         st.write(result["liquidity"])
