@@ -53,8 +53,9 @@ def home_takeaway(rows, index_code):
     else:
         side="tăng" if change>0 else "giảm" if change<0 else "đứng giá"
         change_line=f"{side} {_fmt(abs(change),2)}% so với tham chiếu."
-    if adv is not None and dec is not None and adv>=0 and dec>=0:
-        spread=adv-dec
+    if (adv is not None and dec is not None and adv>=0 and dec>=0
+            and adv.is_integer() and dec.is_integer()):
+        spread=int(adv-dec)
         breadth_line=(
             f"{int(adv)} mã tăng, {int(dec)} mã giảm; "
             f"chênh lệch {spread:+d} mã."
