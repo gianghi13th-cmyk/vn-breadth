@@ -33,7 +33,7 @@ class PurpleThemeTests(unittest.TestCase):
         keys = [key for key, _ in self.pages]
         self.assertEqual(len(keys), len(set(keys)), "Duplicate page keys")
         self.assertEqual(keys, [
-            "home", "overview", "history", "stocks", "events", "reports",
+            "home", "overview", "history", "stocks", "news", "events", "reports",
         ])
         from src.app.purple_theme import NAV_CHILDREN, VALID_PAGES, PAGE_GROUP
         self.assertEqual(NAV_CHILDREN["overview"], (
@@ -43,14 +43,17 @@ class PurpleThemeTests(unittest.TestCase):
         self.assertEqual(NAV_CHILDREN["history"], (
             ("history", "Lịch sử nhiều phiên"),
             ("comparison", "So sánh VNINDEX–VN30"),
+            ("participation", "MA và phân ngành"),
         ))
         self.assertEqual(NAV_CHILDREN["events"], (
             ("events", "Nhật ký tín hiệu"),
+            ("investigation", "Điều tra lệch pha"),
             ("quality", "Chất lượng dữ liệu"),
         ))
         self.assertEqual(VALID_PAGES, {
             "home", "overview", "market", "indicators", "history", "stocks",
             "comparison", "events", "reports", "quality", "support",
+            "news", "investigation", "participation",
         })
         self.assertEqual(PAGE_GROUP["market"], "overview")
         self.assertEqual(PAGE_GROUP["comparison"], "history")
@@ -111,17 +114,17 @@ class PurpleThemeTests(unittest.TestCase):
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards()
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 6)
-            self.assertEqual(markup.count('target="_self"'), 6)
-            for page in ("overview", "market", "indicators", "stocks", "comparison", "events"):
+            self.assertEqual(markup.count('class="vb-feature"'), 8)
+            self.assertEqual(markup.count('target="_self"'), 8)
+            for page in ("overview", "market", "indicators", "stocks", "comparison", "events", "investigation", "news"):
                 self.assertIn(f'href="?page={page}&amp;theme=light"', markup)
 
 
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards(mode="dark")
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 6)
-            for page in ("overview", "market", "indicators", "stocks", "comparison", "events"):
+            self.assertEqual(markup.count('class="vb-feature"'), 8)
+            for page in ("overview", "market", "indicators", "stocks", "comparison", "events", "investigation", "news"):
                 self.assertIn(f'href="?page={page}&amp;theme=dark"', markup)
 
     def test_svg_vector_art_survives_streamlit_sanitization(self):
@@ -159,9 +162,9 @@ class PurpleThemeTests(unittest.TestCase):
         with patch("src.app.purple_theme.st.html") as html:
             render_feature_cards(mode="light")
             markup = html.call_args.args[0]
-            self.assertEqual(markup.count('class="vb-feature"'), 6)
-            self.assertEqual(markup.count('class="vb-feature-icon"'), 6)
-            self.assertEqual(markup.count('class="vb-icon '), 6)
+            self.assertEqual(markup.count('class="vb-feature"'), 8)
+            self.assertEqual(markup.count('class="vb-feature-icon"'), 8)
+            self.assertEqual(markup.count('class="vb-icon '), 8)
             self.assertNotIn("<svg", markup)
 
         chart_css = hero_chart_css()
@@ -176,13 +179,13 @@ class PurpleThemeTests(unittest.TestCase):
             self.assertIn('class="vb-chart-legend"', markup)
             self.assertNotIn("<svg", markup)
 
-    def test_six_primary_nav_items_and_contextual_submenus(self):
+    def test_seven_primary_nav_items_and_contextual_submenus(self):
         from src.app.purple_theme import render_header, PAGES
         cases = (
             ("market", "overview", ("overview", "market", "indicators")),
             ("indicators", "overview", ("overview", "market", "indicators")),
-            ("comparison", "history", ("history", "comparison")),
-            ("quality", "events", ("events", "quality")),
+            ("comparison", "history", ("history", "comparison", "participation")),
+            ("quality", "events", ("events", "investigation", "quality")),
         )
         for page, parent, children in cases:
             with self.subTest(page=page):
@@ -198,7 +201,7 @@ class PurpleThemeTests(unittest.TestCase):
                         self.assertIn(f'href="?page={child}&amp;theme=dark"', sub)
                     self.assertIn(f'href="?page={page}&amp;theme=light"', main)
                     self.assertNotIn('href="?page=support&amp;theme=dark"', main)
-        for page in ("home", "stocks", "reports", "support"):
+        for page in ("home", "stocks", "reports", "support", "news"):
             with self.subTest(standalone=page):
                 with patch("src.app.purple_theme.st.html") as html:
                     render_header(page=page)

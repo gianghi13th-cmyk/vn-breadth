@@ -30,7 +30,7 @@ from src.analytics.ws_breadth_analysis import (
 from src.analytics.ws_deep_analysis import (
     DIVERGENT, STATE_NAMES, compare_at_shared_minutes, event_followups,
     market_explanation, market_state, quality_by_index, stock_distribution,
-    timeline_segments, _sorted_points,
+    timeline_segments, _sorted_points, _row_stamp, _session,
 )
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
 
@@ -205,6 +205,46 @@ def _table(story, sty, headers, data, proportions=None, cap=18):
     story.extend([tbl, Spacer(1, 12)])
 
 
+def _chart_time_positions(rows, x0, x1, *, date_axis=False):
+    """Real source-time x coordinates, not equally spaced saved row indices."""
+    if date_axis:
+        n = max(1, len(rows) - 1)
+        return [x0 + (x1-x0)*i/n for i in range(len(rows))], None
+    stamps = [_row_stamp(row) for row in rows]
+    if not stamps or any(ts is None for ts in stamps):
+        n = max(1, len(rows) - 1)
+        return [x0 + (x1-x0)*i/n for i in range(len(rows))], None
+    start = min(stamps)
+    seconds = max(1.0, (max(stamps) - start).total_seconds())
+    return [x0 + (x1-x0)*(ts-start).total_seconds()/seconds for ts in stamps], stamps
+
+
+def _draw_source_line(graph, rows, coords, positions, stamps,
+                      *, y0, y1, vmin, vmax, color):
+    """Split polylines across lunch, gaps >5 minutes and missing values."""
+    run = []
+    last_i = None
+
+    def flush():
+        if len(run) >= 4:
+            graph.add(PolyLine(run[:], strokeColor=color, strokeWidth=2.5))
+        elif len(run) == 2:
+            graph.add(Circle(run[0], run[1], 1.8,
+                             fillColor=color, strokeColor=None))
+
+    for i, value in coords:
+        broken = last_i is not None and i != last_i + 1
+        if stamps is not None and last_i is not None:
+            step = (stamps[i]-stamps[last_i]).total_seconds()/60
+            broken = broken or step > 5 or _session(stamps[i]) != _session(stamps[last_i])
+        if broken:
+            flush()
+            run = []
+        run.extend([positions[i], y0 + (y1-y0)*(value-vmin)/(vmax-vmin)])
+        last_i = i
+    flush()
+
+
 def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
     w, h = WIDTH, 183
     drawing = Drawing(w, h)
@@ -224,6 +264,8 @@ def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
     pad = max(abs(span) * .13, .1 if abs(vmin) < 100 else 1)
     vmin -= pad
     vmax += pad
+    if "BREADTH RATIO" in label:
+        vmin, vmax = max(0, vmin), min(100, vmax)
     x0, x1, y0, y1 = 58, w - 18, 34, h - 46
     for j in range(4):
         y = y0 + (y1-y0) * j / 3
@@ -231,16 +273,11 @@ def _line_chart(story, sty, rows, key, label, color=VIOLET, date_axis=False):
         drawing.add(Line(x0, y, x1, y, strokeColor=RULE, strokeWidth=.6))
         drawing.add(String(8, y-3, _fmt(val, 1),
                            fontName="VNBreadth", fontSize=7, fillColor=MUTED))
-    denom = max(1, len(rows)-1)
-    points = []
-    for i, val in coords:
-        x = x0 + (x1-x0) * i / denom
-        y = y0 + (y1-y0) * (val-vmin) / (vmax-vmin)
-        points.extend([x, y])
-    drawing.add(PolyLine(points, strokeColor=color, strokeWidth=2.6))
-    for i in (0, len(coords)-1):
-        index, value = coords[i]
-        x = x0 + (x1-x0) * index / denom
+    xpositions, stamps = _chart_time_positions(rows, x0, x1, date_axis=date_axis)
+    _draw_source_line(drawing, rows, coords, xpositions, stamps,
+                      y0=y0, y1=y1, vmin=vmin, vmax=vmax, color=color)
+    for index, value in (coords[0], coords[-1]):
+        x = xpositions[index]
         y = y0 + (y1-y0) * (value-vmin) / (vmax-vmin)
         drawing.add(Circle(x, y, 3, fillColor=ORANGE, strokeColor=WHITE, strokeWidth=1))
     labelkey = "trading_date" if date_axis else "minute_bucket"
@@ -792,18 +829,19 @@ def _two_series_chart(story,sty,pairs,key_a,key_b,label,unit):
     pad=max(.12*(high-low),.1)
     low-=pad
     high+=pad
+    if "BREADTH RATIO" in label:
+        low, high = max(0, low), min(100, high)
     x0,y0,x1,y1=53,34,width-18,height-45
     for step in range(4):
         y=y0+(y1-y0)*step/3
         graph.add(Line(x0,y,x1,y,strokeColor=RULE,strokeWidth=.5))
         graph.add(String(6,y-3,_fmt(low+(high-low)*step/3,1),
                          fontName="VNBreadth",fontSize=7,fillColor=MUTED))
-    for field,color in ((key_a,VIOLET),(key_b,ORANGE)):
-        pts=[]
-        for i,r in enumerate(valid):
-            pts.extend([x0+(x1-x0)*i/max(1,len(valid)-1),
-                        y0+(y1-y0)*(r[field]-low)/(high-low)])
-        graph.add(PolyLine(pts,strokeColor=color,strokeWidth=2.4))
+    positions, stamps = _chart_time_positions(valid, x0, x1)
+    for field, color in ((key_a, VIOLET), (key_b, ORANGE)):
+        coords = [(i, _float(r[field])) for i,r in enumerate(valid)]
+        _draw_source_line(graph, valid, coords, positions, stamps,
+                          y0=y0, y1=y1, vmin=low, vmax=high, color=color)
     graph.add(String(x0,14,str(valid[0]["minute_bucket"])[11:16],
                      fontName="VNBreadth",fontSize=7,fillColor=MUTED))
     graph.add(String(x1-37,14,str(valid[-1]["minute_bucket"])[11:16],
