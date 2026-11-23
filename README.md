@@ -252,3 +252,23 @@ NEO API market-data redistribution rights were not confirmed in the
 public documentation. Verify relevant terms before promoting the
 public bot as a market data distribution service. More details in
 docs/INVESTIGATION_NEWS_ALERTS.md section 9.
+
+## Rich VN-Breadth market analysis
+
+The Overview page and Telegram /market, /breadth and /alerts now explain
+financial observations in readable Vietnamese with concrete numbers:
+index vs reference, advances/declines, A−D, Breadth Ratio, intraday
+recorded states, the strongest recorded divergence episode, gaps and
+limitations. Overview includes a source-minute state distribution chart
+and a formula glossary. /compare clarifies index breadth differences.
+
+RSS adds three original publisher feeds (CafeF, VnEconomy, BNEWS/TTXVN)
+alongside VnExpress and Vietstock; items remain source-attributed links.
+
+Telegram also supports /chart VNINDEX and /chart VN30; /breadth and
+/alerts try to send the chart automatically. PNGs are generated from
+persisted minute records with Pillow, using no external chart host or
+invented interpolation. If chart rendering is unavailable, text remains
+usable and server logs identify the missing dependency.
+
+See docs/INVESTIGATION_NEWS_ALERTS.md section 10 for detailed notes.
