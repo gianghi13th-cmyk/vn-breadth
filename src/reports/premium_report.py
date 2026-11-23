@@ -196,7 +196,8 @@ def _callout(story, sty, label, statement, accent=VIOLET):
     story.extend([KeepTogether([t, Spacer(1, 9)])])
 
 
-def _table(story, sty, headers, data, proportions=None, cap=18):
+def _table(story, sty, headers, data, proportions=None, cap=18,
+           row_padding=7):
     if not data:
         story.append(_p("Không có bản ghi phù hợp để lập bảng.", sty, "small"))
         return
@@ -213,8 +214,8 @@ def _table(story, sty, headers, data, proportions=None, cap=18):
         ("LINEBELOW", (0, 0), (-1, -1), .3, RULE),
         ("LEFTPADDING", (0, 0), (-1, -1), 8),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), row_padding),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), row_padding),
     ]))
     story.extend([tbl, Spacer(1, 12)])
 
@@ -328,7 +329,7 @@ def _breadth_bar(story, sty, a, d, flat):
     widths = [0, WIDTH*.35, WIDTH*.67]
     for i, (value, label, color) in enumerate(zip(values, labels, palette)):
         drawing.add(Rect(widths[i], 6, 8, 8, fillColor=color, strokeColor=None))
-        drawing.add(String(widths[i]+13, 5, f"{label}: {int(value)} ({100*value/total:.1f}%)",
+        drawing.add(String(widths[i]+13, 5, f"{label}: {int(value)} ({_fmt(100*value/total,1)}%)",
                            fontName="VNBreadth", fontSize=7.4, fillColor=INK))
     story.extend([drawing, Spacer(1, 10)])
 
@@ -1117,7 +1118,7 @@ def _distribution(story,sty,context):
         negative_pct=100*stats["negative"]/stats["valid_returns"]
         story.append(_p(
             f"Trong {stats['valid_returns']} mã có dữ liệu % thay đổi hợp lệ, "
-            f"{stats['negative']} mã giảm ({negative_pct:.1f}%), "
+            f"{stats['negative']} mã giảm ({_fmt(negative_pct,1)}%), "
             f"{stats['positive']} mã tăng và {stats['flat']} mã đứng giá. "
             "Trung vị phản ánh vị trí giữa của phân phối mẫu, không phải mức thay "
             "đổi của chỉ số có trọng số.",
@@ -1240,7 +1241,7 @@ def _event_audit(story,sty,context):
         _callout(story,sty,"HẬU KIỂM MÔ TẢ",
                  f"Trong {len(valid)} đợt có quan sát sau 15 phút (+ tối đa 5 phút dung sai), "
                  f"{follow} đợt có điểm chỉ số thay đổi cùng chiều của A−D "
-                 f"({100*follow/len(valid):.1f}% trong mẫu hậu kiểm). "
+                 f"({_fmt(100*follow/len(valid),1)}% trong mẫu hậu kiểm). "
                  "Đây là tỷ lệ mô tả có điều kiện, KHÔNG phải độ chính xác dự báo.")
     else:
         _callout(story,sty,"CHƯA ĐỦ MỐC HẬU KIỂM",
@@ -1289,45 +1290,33 @@ def _method(story, sty, context):
               "A−D = A − D; Net Breadth = (A − D) / (A + D + N) × 100%"),
              ("Lệch pha", "Dấu % thay đổi chỉ số ngược dấu A−D tại một mốc"),
              ("Độ phủ sơ bộ", "≥140 snapshot/chỉ số; đầu ≤09:30; cuối ≥14:45"),
-           ], proportions=[.31,.69], cap=7)
+           ], proportions=[.31,.69], cap=7, row_padding=4)
     group = context.get("membership", {}).get("group")
     if group:
         story.append(_p(
-            f"Phạm vi bảng cổ phiếu được chọn trên website: {group}. "
-            "Các xếp hạng và bản đồ màu chỉ áp dụng cho những mã trong nhóm "
-            "có bản tin NEO hợp lệ ngày này, không thay thế toàn sàn.",
-            sty, "small",
+            f"Nhóm cổ phiếu: {group}. Xếp hạng chỉ tính các mã được NEO "
+            "ghi nhận, không đại diện cho toàn bộ thị trường.", sty, "small",
         ))
     story.append(_p(
-        "Vai trò các phần trong sản phẩm: website dùng để xem chỉ báo, "
-        "bản đồ nhiệt và tra cứu từng mã; Telegram Market Companion là "
-        "trợ lý nhận cảnh báo theo đăng ký, giải thích nhanh và dẫn về "
-        "website để kiểm chứng. PDF là ảnh chụp kết quả tại ngày/mốc "
-        "nguồn đã chọn, không phải báo cáo realtime.",
-        sty, "small",
-    ))
-    story.append(_p(
-        "Báo cáo không sử dụng MA Participation vì chưa có đủ 20/50/200 "
-        "phiên giá đóng cửa lịch sử thật cho từng mã. "
-        "Không tự lấy dữ liệu 5 phút thay cho giá đóng cửa theo ngày.",
+        "Website: tra cứu, biểu đồ và hậu kiểm. Telegram: cảnh báo theo đăng ký "
+        "và giải thích nhanh. PDF: lưu kết quả theo ngày và mốc nguồn, "
+        "không phải báo giá trực tiếp. Chức năng MA Participation đã bỏ "
+        "do chưa đủ 20/50/200 phiên giá đóng cửa thật của từng mã.",
         sty, "small",
     ))
     story.append(_p("Quy tắc đọc kết quả", sty, "h"))
     story.append(_p(
-        "1. Trạng thái thị trường là đối chiếu dấu chỉ số và độ rộng, "
-        "không khẳng định cổ phiếu nào tác động mạnh nhất theo vốn hóa.",
-        sty))
+        "1. Trạng thái thị trường chỉ so chiều biến động chỉ số với số mã tăng/giảm; "
+        "không đo đóng góp theo vốn hóa.", sty, "small"))
     story.append(_p(
-        "2. Timeline phân chia theo bản tin nguồn, tách sau gap >5 phút "
-        "và sau giờ nghỉ trưa. Độ trải bản tin không phải thời gian "
-        "tín hiệu thực sự tồn tại.",sty))
+        "2. Timeline ngắt khi cách bản tin trên 5 phút hoặc qua giờ nghỉ trưa; "
+        "độ trải không chứng minh tín hiệu liên tục.",sty,"small"))
     story.append(_p(
-        "3. So sánh VNINDEX–VN30 chỉ ghép phút có cả hai dữ liệu; "
-        "hậu kiểm chỉ tra cứu điểm đã quan sát sau tín hiệu, không nội suy.",
-        sty))
+        "3. So sánh VNINDEX–VN30 chỉ dùng phút chung; hậu kiểm chỉ dùng "
+        "dữ liệu đã ghi nhận sau tín hiệu, không nội suy.", sty,"small"))
     story.append(_p(
-        "4. Phân kỳ 5 phiên chỉ xem khi đủ phiên đạt proxy; kết quả hậu kiểm "
-        "trong mẫu không phải xác suất thắng hay khuyến nghị đầu tư.",sty))
+        "4. Chỉ phân tích phân kỳ khi đủ 5 phiên đạt độ phủ sơ bộ; tỷ lệ "
+        "hậu kiểm trong mẫu không phải xác suất thắng.",sty,"small"))
     _callout(story, sty, "GIỚI HẠN SỬ DỤNG",
              "Snapshot cuối chưa chắc là giá đóng cửa chính thức. Mã thiếu bản tin "
              "không đồng nghĩa mã không giao dịch. Proxy độ phủ chưa kiểm định mọi "
