@@ -173,3 +173,94 @@ and SQLite health separately: this assistant does not start the collector.
 Optional local smoke and regression suite:
     .venv/bin/python -m unittest tests.test_telegram_assistant -v
     .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
+
+## 7. VN-Breadth ↔ Telegram website integration (2026-11-23)
+
+### Website connection / browser experience
+The top navigation now includes **Telegram** at /?page=telegram. Its dedicated
+page is available even if market SQLite is missing. A small homepage panel
+also points to the assistant, and buttons launch specific topics directly in
+Telegram:
+- market, breadth, breadth_vn30, compare, alerts, alerts_vn30, news,
+  quality, status and help (all allowlisted start parameters).
+- The user gets the **original full VN-Breadth welcome first**, followed
+  within the same HTML message by an escaped, bounded, source-derived snippet
+  for the selected topic. Persistent Telegram keyboard is included.
+- The short, human-readable app page explains the difference between the
+  website, one-way alerts and interactive queries, with clear privacy caveats.
+
+### Automatic public username discovery, without ever serving a secret
+Upon startup the Telegram Assistant fetches the public bot profile from the
+official HTTPS Bot API **getMe** endpoint (outbound, same bot credentials as
+before). It writes ONLY:
+    data/telegram_bot_public.json
+    {"username":"...", "verified_at":"..."}
+This file is locally stored and ignored by Git via /data/, mode 0644, so the
+dashboard can read the public username while neither Bot Token nor Chat ID
+is loaded by the website. It is **not an uptime health-check**: a link may
+continue to exist if polling or Telegram becomes unavailable.
+
+If getMe fails at startup, the assistant still runs. Restart it later, or
+optionally set **VNBREADTH_TELEGRAM_BOT_USERNAME=YourBotName** in the
+**Streamlit process** environment (public username only). Do NOT configure
+Bot Token or Chat ID in Streamlit.
+
+Bot deep links follow Telegram's official start parameter convention,
+https://t.me/<public_bot_username>?start=<allowlisted_topic>.
+Usernames and topics are strictly validated; the browser cannot forge
+a Telegram command, set a chat ID or send a private message by itself.
+
+### Expanded bot commands
+Original /market, /breadth, /alerts, /news, /help, /start remain working.
+New read-only, user-initiated commands:
+- /compare: VNINDEX vs VN30 at the **last common, same-session source
+  minute**, also discloses paired sample size. Never compares different
+  dates or interpolates unmatched minutes.
+- /quality: valid source minutes, stored rows, excluded duplicate/out-of-
+  session rows and >5-minute gaps within the same observation session.
+- /status: actual last saved source timestamp per index. Not guaranteed
+  live market feed, socket heartbeat, official closing value or service uptime.
+- /website: links back to configured HTTPS site if
+  VNBREADTH_PUBLIC_WEB_URL is defined in /etc/vn-breadth/telegram.env.
+  On VPS localhost Port Forward 8502 with no public hostname, bot instead
+  explains how to access http://localhost:8502 from the operator's computer.
+  This deliberately does not invent a public site URL.
+
+### Access and deployment
+**Existing security policy stays in effect:** bot only responds in the
+operator-authorized private Telegram chat (both chat.id and sender.id match);
+this is not a multi-user/public bot. Website visitors can view the public
+bot landing page, but cannot receive private replies just by clicking links.
+Do not put Bot Token, Chat ID or secret state into web page, URL or GitHub.
+The scheduled notifier timer continues unaffected.
+
+On VPS with working personal GitHub SSH key:
+
+    cd /root/neo-api-project
+    GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519_vn_breadth -o IdentitiesOnly=yes -o ConnectTimeout=10" git pull --ff-only origin main
+    .venv/bin/python -m compileall -q src tests
+    .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
+    sudo systemctl restart vn-breadth-telegram-assistant.service
+    sudo systemctl status vn-breadth-telegram-assistant.service --no-pager
+
+The assistant will publish data/telegram_bot_public.json after a successful
+getMe and the new Telegram commands appear in Telegram's native menu.
+To verify the **public-only** metadata safely:
+
+    .venv/bin/python -c "from src.alerts.telegram_web_bridge import read_public_identity; print('Public bot username:', read_public_identity()[0] or 'not verified')"
+
+Reload http://localhost:8502/?page=telegram (or the actual configured
+website URL). If the web process does not auto reload modules, restart
+that existing Streamlit process; do not start a competing second server on
+the same port. Full public HTTPS hosting is NOT required to open the
+Telegram bot from a locally forwarded website; only /website requires a
+genuinely public HTTPS URL.
+
+If the bot replies on Telegram but the website shows no link, check
+getMe connectivity, access to data/telegram_bot_public.json for the web
+service user, and Streamlit process reload. If the assistant itself is not
+responding, check the **Telegram Assistant** journal (not just timer status):
+    sudo journalctl -u vn-breadth-telegram-assistant.service -n 40 --no-pager
+
+Never claim functionality is validated on the live VPS until these
+operator-side checks have passed.

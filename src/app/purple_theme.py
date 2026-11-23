@@ -387,6 +387,7 @@ PAGES = (
     ("history", "Phân tích"),
     ("stocks", "Cổ phiếu"),
     ("news", "Tin tức"),
+    ("telegram", "Telegram"),
     ("events", "Kiểm chứng"),
     ("reports", "Báo cáo"),
 )
@@ -434,6 +435,7 @@ PAGE_INFO = {
     "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Tải báo cáo tổng hợp hoặc từng phần, sử dụng đúng dữ liệu ngày/chỉ số đang được chọn."),
     "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
     "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
+    "telegram": ("TRỢ LÝ VN-BREADTH", "VN-Breadth Telegram Assistant", "Tra cứu độ rộng, so sánh chỉ số, nhật ký lệch pha, tin RSS và kiểm tra dữ liệu từ Telegram với nguồn minh bạch."),
 }
 
 
@@ -452,6 +454,7 @@ ICON_PATHS = {
     "comparison": '<path d="M3 6h18M3 18h18"/><path d="m8 3-4 3 4 3"/><path d="m16 15 4 3-4 3"/><circle cx="12" cy="12" r="2"/>',
     "events": '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18"/><path d="m8 15 3 3 5-5"/>',
     "news": '<path d="M4 3h14v18H4zM7 7h8M7 11h8M7 15h5"/><path d="M18 7h3v12l-3 2"/>',
+    "telegram": '<path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M11 13 22 2"/>',
     "investigation": '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/>',
     "participation": '<path d="M3 20V5m0 15h18M6 15l4-5 4 2 5-7"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -468,6 +471,7 @@ PAGE_ICONS = {
     "reports": "reports", "quality": "quality", "support": "support",
     "comparison": "comparison", "events": "events",
     "news": "news", "investigation": "investigation", "participation": "participation",
+    "telegram": "telegram",
 }
 
 

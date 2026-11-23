@@ -13,6 +13,7 @@ Never send trades, claim live connectivity, infer causality or invent prices.
 from __future__ import annotations
 
 import json
+from html import escape as html_escape
 import logging
 import os
 import re
@@ -30,6 +31,7 @@ from src.analytics.ws_breadth_analysis import ad_difference, finite
 from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
 from src.analytics.ws_product_features import market_health, market_minutes
 from src.news.rss_context import fetch_headlines
+from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DB = ROOT / "data" / "vn_breadth.db"
@@ -45,6 +47,10 @@ COMMANDS = (
     ("breadth", "Độ rộng thị trường và trạng thái"),
     ("alerts", "Các đợt lệch pha đã ghi nhận"),
     ("news", "Tiêu đề và nguồn tin RSS gần đây"),
+    ("compare", "So sánh hai chỉ số theo phút chung"),
+    ("quality", "Kiểm tra độ phủ dữ liệu nguồn"),
+    ("status", "Ngày và giờ bản tin đã lưu"),
+    ("website", "Đường dẫn trở lại website (nếu công khai)"),
 )
 INDICES = ("VNINDEX", "VN30")
 
@@ -81,6 +87,11 @@ Gõ <code>/alerts VN30</code> để xem VN30.
 Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
 Thử <code>/news ngân hàng</code> để lọc theo từ khóa.
 
+🔎 <b>/compare</b> — Đối chiếu VNINDEX–VN30 ở các phút có dữ liệu của cả hai.
+🧪 <b>/quality</b> — Kiểm tra độ phủ bản tin và các khoảng thiếu.
+🕒 <b>/status</b> — Kiểm tra ngày/giờ nguồn được lưu (không phải trạng thái realtime).
+🌐 <b>/website</b> — Mở website nếu đã cấu hình HTTPS công khai.
+
 ❓ <b>/help</b> — Xem nhanh danh sách lệnh.
 🏠 <b>/start</b> — Mở lại phần giới thiệu này.
 
@@ -111,6 +122,8 @@ def welcome_keyboard():
             ["/market", "/breadth"],
             ["/breadth VN30", "/alerts"],
             ["/alerts VN30", "/news"],
+            ["/compare", "/quality"],
+            ["/status", "/website"],
             ["/help", "/start"],
         ],
         "resize_keyboard": True,
@@ -124,7 +137,7 @@ def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
     if not TOKEN_RE.fullmatch(token or ""):
         raise ValueError("Telegram token không hợp lệ")
     if method not in ("getUpdates", "setMyCommands", "sendMessage",
-                      "setMyDescription", "setMyShortDescription"):
+                      "setMyDescription", "setMyShortDescription", "getMe"):
         raise ValueError("Unsupported Telegram method")
     request = Request(
         f"https://api.telegram.org/bot{token}/{method}",
@@ -146,7 +159,7 @@ def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
 def send_assistant_message(token, chat_id, message, *, api=telegram_api):
     """Welcome gets Telegram-native buttons; all analytic replies stay plain text."""
     payload = {"chat_id": chat_id, "text": message[:3900]}
-    if message == WELCOME:
+    if message.startswith(WELCOME):
         payload["parse_mode"] = "HTML"
         payload["reply_markup"] = welcome_keyboard()
     return bool(api(token, "sendMessage", payload, timeout=12))
@@ -315,12 +328,136 @@ def news_message(cache, term=""):
     return "\n\n".join(parts)
 
 
+def compare_message(reader, now):
+    """Compare only actually paired source minutes on one stored session date."""
+    left_date, left, left_raw = reader("VNINDEX", now)
+    right_date, right, right_raw = reader("VN30", now)
+    if not left or not right:
+        return "VN-Breadth | /compare\nChưa có đủ quan sát hai chỉ số VNINDEX và VN30."
+    if left_date != right_date:
+        return (f"VN-Breadth | /compare\nHai rổ không cùng phiên đã lưu "
+                f"({left_date} / {right_date}), nên không so sánh lệch ngày.")
+    by_time = {r["minute_bucket"]: r for r in left}
+    paired = [(stamp, by_time[stamp], r) for r in right
+              for stamp in [r["minute_bucket"]] if stamp in by_time]
+    if not paired:
+        return (f"VN-Breadth | /compare · {left_date}\n"
+                "Không có phút nguồn trùng nhau giữa VNINDEX và VN30; không nội suy.")
+    stamp, a, b = paired[-1]
+    def summary(code, item):
+        return (
+            f"{code}: {_number(item.get('index_percent_change'), signed=True)}% "
+            f"so tham chiếu | Breadth "
+            f"{_number(market_health([item])['last_breadth'], 1)}% | "
+            f"A−D {_number(ad_difference(item.get('advances'),item.get('declines')),0,signed=True)}"
+        )
+    day = datetime.fromisoformat(stamp).astimezone(TZ)
+    status = " (phiên trước)" if day.date() < now.date() else ""
+    return (
+        "VN-Breadth | So sánh chỉ số cùng phút nguồn\n"
+        + summary("VNINDEX", a) + "\n" + summary("VN30", b) + "\n"
+        f"Mốc chung gần nhất: {day:%d/%m/%Y %H:%M}{status}\n"
+        f"Phút quan sát được ghép cặp: {len(paired)} "
+        f"(VNINDEX {len(left)} / VN30 {len(right)} phút nguồn riêng).\n"
+        "Mức thay đổi % là so với tham chiếu của từng chỉ số, "
+        "không phải chênh lệch hiệu suất giữa hai danh mục; "
+        "không giả định hai phút chưa ghép có dữ liệu."
+    )
+
+
+def quality_message(reader, now):
+    """Describe exact observed minutes and gaps, never infer socket health."""
+    from src.analytics.ws_deep_analysis import _row_stamp, _session
+    lines = ["VN-Breadth | Chất lượng quan sát đã lưu"]
+    for code in INDICES:
+        date, rows, raw_count = reader(code, now)
+        if not rows:
+            lines.append(_data_unavailable(code))
+            continue
+        stamps = [_row_stamp(row) for row in rows]
+        gap_count = sum(
+            prev is not None and cur is not None
+            and _session(prev) == _session(cur)
+            and (cur-prev).total_seconds() > 300
+            for prev, cur in zip(stamps, stamps[1:])
+        )
+        invalid = max(0, raw_count - len(rows))
+        lines.append(
+            f"{code} · {date}\n"
+            f"Phút nguồn hợp lệ: {len(rows)} | Tổng bản ghi: {raw_count}\n"
+            f"Ngoài khung hoặc lặp phút: {invalid}\n"
+            f"Khoảng cách giữa 2 mốc cùng buổi >5 phút: {gap_count}\n"
+            f"Mốc đầu/cuối: {stamps[0]:%H:%M}–{stamps[-1]:%H:%M}"
+        )
+    lines.append(
+        "Đây là số bản ghi quan sát, không phải kiểm định đầy đủ "
+        "giờ khớp lệnh hoặc trạng thái WebSocket đang kết nối."
+    )
+    return "\n\n".join(lines)
+
+
+def status_message(reader, now):
+    parts = ["VN-Breadth | Trạng thái dữ liệu được lưu (không phải server uptime)"]
+    for code in INDICES:
+        date, rows, raw = reader(code, now)
+        if not rows:
+            parts.append(_data_unavailable(code))
+        else:
+            parts.append(_source_line(date, rows[-1], rows, raw, now)
+                         .replace("Nguồn:",f"{code} · Nguồn:",1))
+    parts.append("Bot không truy cập trực tiếp sàn hoặc bảo đảm dữ liệu realtime.")
+    return "\n\n".join(parts)
+
+
+def website_message():
+    url = public_dashboard_link(os.environ.get("VNBREADTH_PUBLIC_WEB_URL", ""))
+    if not url:
+        return (
+            "VN-Breadth | Website\n"
+            "Chưa cấu hình địa chỉ HTTPS công khai để mở từ Telegram.\n"
+            "Nếu đang học trên VPS, hãy dùng VS Code Port Forward 8502 "
+            "và truy cập http://localhost:8502 trên máy của bạn."
+        )
+    return ("🌐 VN-Breadth | Mở website:\n" + url + "\n"
+            "Trang tổng quan có dữ liệu nguồn, biểu đồ và báo cáo PDF chi tiết.")
+
+
+DEEP_START = {
+    "market": ("TÓM TẮT THỊ TRƯỜNG", lambda reader, cache, now:market_message(reader, now)),
+    "breadth": ("ĐỘ RỘNG VNINDEX", lambda reader, cache, now:breadth_message(reader,now)),
+    "breadth_vn30": ("ĐỘ RỘNG VN30", lambda reader,cache,now:breadth_message(reader,now,"VN30")),
+    "alerts": ("NHẬT KÝ LỆCH PHA", lambda reader,cache,now:alerts_message(reader,now)),
+    "alerts_vn30": ("LỆCH PHA VN30", lambda reader,cache,now:alerts_message(reader,now,"VN30")),
+    "news": ("TIN RSS MỚI", lambda reader,cache,now:news_message(cache)),
+    "compare": ("SO SÁNH HAI RỔ", lambda reader,cache,now:compare_message(reader,now)),
+    "quality": ("CHẤT LƯỢNG DỮ LIỆU", lambda reader,cache,now:quality_message(reader,now)),
+    "status": ("MỐC DỮ LIỆU", lambda reader,cache,now:status_message(reader,now)),
+    "help": ("DANH SÁCH LỆNH", lambda reader,cache,now:HELP),
+}
+
+
+def welcome_with_context(target, reader, cache, now):
+    """Single bounded HTML reply: welcome stays first and shortcut is actionable."""
+    if target not in DEEP_START:
+        return WELCOME
+    label, generate = DEEP_START[target]
+    snippet = generate(reader, cache, now)[:1050]
+    # Escaping prevents user-defined RSS titles from injecting Telegram HTML.
+    body = f"\n\n📍 <b>TỪ WEBSITE: {label}</b>\n{html_escape(snippet)}"
+    answer = WELCOME + body
+    return answer if len(answer) < 3900 else WELCOME
+
+
 HELP = (
     "VN-Breadth Assistant · Lệnh hỗ trợ:\n"
     "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
     "/breadth [VNINDEX|VN30] — phân tích độ rộng và số mốc\n"
     "/alerts [VNINDEX|VN30] — các đợt lệch pha trong phiên lưu gần nhất\n"
     "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
+    "/compare — đối chiếu VNINDEX/VN30 ở phút chung\n"
+    "/quality — thống kê độ phủ từng chỉ số\n"
+    "/status — ngày/giờ dữ liệu chỉ số đã lưu\n"
+    "/website — link về website (nếu có HTTPS công khai)\n"
     "/help — danh sách lệnh\n\n"
     "Bot chỉ dùng dữ liệu lưu trữ, không dự báo hoặc đặt lệnh giao dịch."
 )
@@ -335,7 +472,7 @@ def command_response(text, reader, cache, now):
         return "Mình chỉ nhận các lệnh bắt đầu bằng /. Gửi /help để xem hướng dẫn."
     command, args = match.group(1).lower(), (match.group(2) or "").strip()
     if command == "start":
-        return WELCOME
+        return welcome_with_context(args.lower(), reader, cache, now)
     if command == "help":
         return HELP
     if command == "market":
@@ -346,6 +483,15 @@ def command_response(text, reader, cache, now):
             return f"Cú pháp: /{command} VNINDEX hoặc /{command} VN30"
         return (breadth_message(reader, now, code)
                 if command == "breadth" else alerts_message(reader, now, code))
+    if command in ("compare", "quality", "status", "website"):
+        if args:
+            return f"Cú pháp: /{command} (không có tham số)"
+        return {
+            "compare": lambda: compare_message(reader, now),
+            "quality": lambda: quality_message(reader, now),
+            "status": lambda: status_message(reader, now),
+            "website": website_message,
+        }[command]()
     if command == "news":
         if len(args) > 40:
             return "Từ khóa quá dài (tối đa 40 ký tự). Ví dụ: /news ngân hàng"
@@ -460,6 +606,15 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
             )
         except Exception as exc:
             LOG.warning("Không đăng ký được menu lệnh: %s", type(exc).__name__)
+        # Telegram getMe returns the bot's public username, never its token.
+        # Publish only this safe identifier for website deep links.
+        try:
+            profile = telegram_api(token, "getMe", {}, timeout=12)
+            username = write_public_identity(profile)
+            LOG.info("Đã công bố liên kết bot công khai lên metadata website.")
+        except Exception as exc:
+            LOG.warning("Chưa tự đồng bộ được tên bot với web: %s",
+                        type(exc).__name__)
         # Public bot preview and command list are informational only.
         # Profile setup failure must never prevent answering /start.
         for method, payload in (

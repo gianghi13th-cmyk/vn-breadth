@@ -134,7 +134,8 @@ class TelegramAssistantTests(TestCase):
         buttons=sum(keyboard["keyboard"],[])
         self.assertEqual(set(buttons),{
             "/market","/breadth","/breadth VN30","/alerts",
-            "/alerts VN30","/news","/help","/start"
+            "/alerts VN30","/news","/compare","/quality",
+            "/status","/website","/help","/start"
         })
         for button in buttons:
             self.assertIsInstance(
