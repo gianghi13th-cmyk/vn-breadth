@@ -477,6 +477,10 @@ DEEP_START = {
     "breadth_vn30": ("ĐỘ RỘNG VN30", lambda reader,cache,now:breadth_message(reader,now,"VN30")),
     "alerts": ("NHẬT KÝ LỆCH PHA", lambda reader,cache,now:alerts_message(reader,now)),
     "alerts_vn30": ("LỆCH PHA VN30", lambda reader,cache,now:alerts_message(reader,now,"VN30")),
+    "chart": ("BIỂU ĐỒ VNINDEX", lambda reader,cache,now:
+              "Bot sẽ gửi biểu đồ VNINDEX theo mốc nguồn được lưu."),
+    "chart_vn30": ("BIỂU ĐỒ VN30", lambda reader,cache,now:
+                   "Bot sẽ gửi biểu đồ VN30 theo mốc nguồn được lưu."),
     "news": ("TIN RSS MỚI", lambda reader,cache,now:news_message(cache)),
     "compare": ("SO SÁNH HAI RỔ", lambda reader,cache,now:compare_message(reader,now)),
     "quality": ("CHẤT LƯỢNG DỮ LIỆU", lambda reader,cache,now:quality_message(reader,now)),
@@ -661,8 +665,17 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         r"(?:\s+(VNINDEX|VN30))?",
                         command.strip(),re.IGNORECASE,
                     )
-                    if match:
-                        code = (match.group(1) or "VNINDEX").upper()
+                    deep_target = re.fullmatch(
+                        r"/start(?:@[A-Za-z0-9_]+)?\\s+(chart|chart_vn30)",
+                        command.strip(),re.IGNORECASE,
+                    )
+                    code = (
+                        (match.group(1) or "VNINDEX").upper()
+                        if match else
+                        ("VN30" if deep_target.group(1).lower()=="chart_vn30"
+                         else "VNINDEX") if deep_target else None
+                    )
+                    if code:
                         try:
                             send_chart(code,recipient=recipient)
                         except Exception as exc:
