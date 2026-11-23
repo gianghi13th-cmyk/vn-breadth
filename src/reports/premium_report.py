@@ -33,6 +33,11 @@ from src.analytics.ws_deep_analysis import (
     timeline_segments, _sorted_points, _row_stamp, _session,
 )
 from src.reports.pdf_report import _breadth, _float, _fonts, _num, _quality
+from src.analytics.ws_editorial_insights import market_story
+from src.analytics.ws_stock_insights import (
+    clean_stock_symbol, stock_story, stock_plot_segments,
+    observed_stock_rows,
+)
 
 PURPLE = colors.HexColor("#4B115F")
 DEEP = colors.HexColor("#301044")
@@ -53,6 +58,8 @@ WIDTH = W - LEFT - RIGHT
 
 SUBTITLES = {
     "full": "BÁO CÁO NGHIÊN CỨU CHUYÊN SÂU",
+    "brief": "BẢN TIN PHÂN TÍCH THỊ TRƯỜNG",
+    "ticker": "PHÂN TÍCH MÃ CỔ PHIẾU",
     "overview": "ĐÁNH GIÁ TỔNG QUAN THỊ TRƯỜNG",
     "indicators": "PHÂN TÍCH CHỈ BÁO VÀ ĐỘ RỘNG",
     "history": "SO SÁNH DIỄN BIẾN NHIỀU PHIÊN",
@@ -65,14 +72,21 @@ SUBTITLES = {
 }
 
 
+def _vn_number(value, places=2, signed=False):
+    """Use the Vietnamese decimal/thousand notation shown on the web."""
+    amount = _float(value)
+    if amount is None:
+        return "N/A"
+    spec = f"+,.{places}f" if signed else f",.{places}f"
+    return format(amount, spec).replace(",", "_").replace(".", ",").replace("_", ".")
+
+
 def _fmt(x, places=2, suffix=""):
-    value = _float(x)
-    return "N/A" if value is None else f"{value:,.{places}f}{suffix}"
+    return _vn_number(x, places) + suffix if _float(x) is not None else "N/A"
 
 
 def _signed(x, places=2, suffix=""):
-    value = _float(x)
-    return "N/A" if value is None else f"{value:+,.{places}f}{suffix}"
+    return _vn_number(x, places, signed=True) + suffix if _float(x) is not None else "N/A"
 
 
 def _pct_ratio(a, d):
@@ -439,7 +453,9 @@ def _executive(story, sty, context):
     index_change = _float(last.get("index_percent_change"))
     status, reason = intraday_alignment(index_change, a, d)
     _section(story, sty, "01  /  EXECUTIVE SUMMARY", "Nhận định điều hành",
-             "Toàn cảnh tại mốc quan sát cuối cùng đã lưu. Những diễn giải sau là kết quả đối chiếu quy tắc, không phải tín hiệu giao dịch.")
+             "VN-Breadth trả lời câu hỏi: khi chỉ số tăng hoặc giảm, "
+             "số lượng cổ phiếu tăng/giảm có cùng chiều không? "
+             "Phân tích từ dữ liệu NEO đã lưu, không phải khuyến nghị giao dịch.")
     _headline_cards(story, sty, [
         ("Điểm chỉ số", _fmt(last.get("index_value"))),
         ("Biến động", _signed(index_change, 2, "%")),
@@ -447,11 +463,17 @@ def _executive(story, sty, context):
         ("Net Breadth", _signed(net_breadth(a,d,n), 2, "%")),
     ])
     _breadth_bar(story, sty, a, d, n)
-    insight = market_explanation(last, len(rows))
-    _callout(story, sty, "TRẠNG THÁI: " + insight["label"].upper(),
-             insight["statement"],
+    editorial = market_story(rows, context["code"])
+    _callout(story, sty, "TRẠNG THÁI: " + editorial["label"].upper(),
+             editorial["meaning"],
              accent=ORANGE if status == "lech_pha" else VIOLET)
-    story.append(_p(insight["evidence"], sty, "small"))
+    story.append(_p(editorial["snapshot"], sty, "small"))
+    story.append(_p(
+        "Đây là trạng thái tại mốc cuối đã lưu; trước đó trong cùng phiên "
+        "vẫn có thể từng xuất hiện các đợt lệch pha khác.",
+        sty, "small",
+    ))
+    story.append(_p(editorial["episodes"], sty, "small"))
     if a is not None and d is not None:
         story.append(_p(
             f"Với {int(a)} mã tăng và {int(d)} mã giảm, chênh lệch A - D "
@@ -1146,7 +1168,8 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
         "diff": f"{diff:+,d}" if diff is not None else "N/A",
     }
     context = {
-        "rows":rows,"last":last,"date":trading_date,"history":history,
+        "rows":rows,"last":last,"date":trading_date,"code":index_code,
+        "history":history,
         "complete":complete,"stocks":stock_rows,"membership":membership or {},
         "diag":diag,
         "stored_count":len(stored_rows),
