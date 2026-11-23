@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from unittest import TestCase
+from reportlab.platypus import PageBreak
 from unittest.mock import patch
 
 from src.analytics.ws_editorial_insights import market_story
@@ -178,6 +179,57 @@ class PDFWebParity(TestCase):
         self.assertIn("tập đã lưu",text)
         self.assertIn("lũy kế",text)
         self.assertIn("không phải",text.lower())
+
+    def test_busy_distribution_gets_a_deliberate_liquidity_page(self):
+        premium_report._fonts()
+        source=[]
+        for i in range(28):
+            source.append(dict(
+                symbol=f"X{i+100}",percent_price_change=float(i-14)/2,
+                total_trading_value=(i+1)*1_000_000_000,
+                foreign_net_value=(i-14)*50_000_000,
+            ))
+        parts=[]
+        premium_report._distribution(parts,premium_report._styles(),
+                                     {"stocks":source})
+        breaks=[i for i,x in enumerate(parts) if isinstance(x,PageBreak)]
+        self.assertEqual(len(breaks),1)
+        later=parts[breaks[0]+1:]
+        paragraphs=[str(p.text) for p in later if hasattr(p,"text")]
+        self.assertTrue(any("THANH KHOẢN VÀ KHỐI NGOẠI" in p for p in paragraphs))
+        self.assertTrue(any("Thanh khoản và giao dịch nước ngoài" in p
+                            for p in paragraphs))
+        self.assertTrue(any("không đo số tiền mua ròng" in p
+                            for p in paragraphs))
+
+    def test_small_stock_sample_does_not_force_extra_page(self):
+        premium_report._fonts()
+        parts=[]
+        premium_report._distribution(parts,premium_report._styles(),{
+            "stocks":[dict(symbol="FPT",percent_price_change=2.0,
+                           total_trading_value=1_000_000_000,
+                           foreign_net_value=0)]
+        })
+        self.assertFalse(any(isinstance(p,PageBreak) for p in parts))
+
+    def test_published_percentage_strings_use_vietnamese_decimal_marks(self):
+        premium_report._fonts()
+        source=[dict(
+            symbol=f"A{i+10}",
+            percent_price_change=-2 if i<5 else 3,
+            total_trading_value=20000000*(i+1),
+            foreign_net_value=(i-6)*10000000,
+        ) for i in range(12)]
+        recorded=[]
+        original=premium_report._p
+        def capture(text,sty,kind="body"):
+            recorded.append(str(text))
+            return original(text,sty,kind)
+        with patch.object(premium_report,"_p",side_effect=capture):
+            premium_report._distribution([],premium_report._styles(),
+                                         {"stocks":source})
+        self.assertTrue(any("41,7%" in line for line in recorded))
+        self.assertFalse(any("41.7%" in line for line in recorded))
 
     def test_all_report_sections_match_current_ui_not_retired_ma(self):
         root=Path(__file__).resolve().parents[1]
