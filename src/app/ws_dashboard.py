@@ -35,6 +35,7 @@ from src.app.ws_advanced_pages import (
     render_quality_hub, render_comparison, render_event_validation,
 )
 from src.analytics.ws_product_features import market_minutes, line_points
+from src.analytics.ws_coverage_sql import DAILY_COVERAGE_SQL
 from src.app.ws_product_pages import (
     render_health_card, render_investigation, render_news_page,
     render_ma_participation,
@@ -631,15 +632,7 @@ def dashboard():
         return
 
     try:
-        daily = query("""
-            SELECT trading_date, COUNT(DISTINCT index_code) AS indices,
-                   COUNT(*) AS snapshots,
-                   MIN(minute_bucket) AS first_minute,
-                   MAX(minute_bucket) AS last_minute
-            FROM ws_index_snapshots
-            GROUP BY trading_date
-            ORDER BY trading_date DESC
-        """)
+        daily = query(DAILY_COVERAGE_SQL)
     except sqlite3.Error as exc:
         st.error(f"Không đọc được bảng ws_index_snapshots: {exc}")
         render_footer(mode)
@@ -652,13 +645,8 @@ def dashboard():
     dates = daily["trading_date"].tolist()
     days_both = int((daily["indices"] >= 2).sum())
 
-    def appears_well_covered(row):
-        first, last = str(row["first_minute"])[11:16], str(row["last_minute"])[11:16]
-        return (row["indices"] >= 2 and first <= "09:30"
-                and last >= "14:45" and row["snapshots"] >= 280)
-
-    daily["coverage_proxy"] = daily.apply(appears_well_covered, axis=1)
-    n_covered = int(daily["coverage_proxy"].sum())
+    # Both indices must independently pass the same proxy used by PDF quality.
+    n_covered = int((daily["covered_indices"] >= 2).sum())
 
     if page == "quality":
         render_quality_hub(query, dates, mode)
