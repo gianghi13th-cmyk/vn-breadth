@@ -137,22 +137,54 @@ h3 { font-size: clamp(1.1rem, 1.5vw, 1.4rem) !important; }
     text-decoration: none !important; padding: 7px 3px;
     border-bottom: 2px solid transparent;
 }
-.vb-topnav a:hover, .vb-topnav a:focus-visible { border-bottom-color: #FF792D; }
-.vb-subnav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 28px;
-    padding: 12px clamp(20px, 4vw, 60px);
-    border-bottom: 3px solid #EDE4F0;
+ .vb-topnav a:hover, .vb-topnav a:focus-visible { border-bottom-color: #FF792D; }
+.vb-topnav a.vb-active {
+    border-bottom-color: #FF9E5C;
+    color: #FFE0C8 !important;
+}
+.vb-topnav .vb-theme-link {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid #FFFFFF60; border-radius: 999px;
+    padding: 9px 13px; white-space: nowrap;
+}
+.vb-topnav .vb-theme-link:hover {background: #FFFFFF19;}
+@media (max-width: 1050px) {
+    .vb-header {gap: 12px; padding: 14px clamp(16px, 3vw, 36px);}
+    .vb-topnav {gap: 8px 14px;}
+}
+@media (max-width: 720px) {
+    .vb-topnav {gap: 4px 13px;}
+    .vb-topnav a {font-size: .77rem;}
+}
+ .vb-subnav {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 9px; padding: 11px clamp(20px, 4vw, 60px);
+    border-bottom: 1px solid #E6DCEA;
     background: #FFFFFF;
-    align-items: center;
+}
+.vb-subnav-kicker {
+    color: #786780; font-size: .72rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .07em;
+    margin-right: 16px; white-space: nowrap;
 }
 .vb-subnav a {
-    color: #4B115F !important; font-weight: 750;
-    font-size: .81rem; text-decoration: none !important;
-    padding: 5px 0;
+    color: #4B115F !important; font-weight: 700;
+    font-size: .82rem; text-decoration: none !important;
+    padding: 7px 13px; border: 1px solid transparent;
+    border-radius: 99px; transition: background .15s, border-color .15s;
 }
-.vb-subnav a:hover, .vb-subnav a:focus-visible { color: #D95A18 !important; }
+.vb-subnav a:hover, .vb-subnav a:focus-visible {
+    color: #4B115F !important; background: #F4ECF8;
+}
+.vb-subnav a.vb-subnav-active {
+    background: #EFE1F6; border-color: #D6B7E8;
+    color: #4B115F !important;
+}
+@media (max-width: 720px) {
+    .vb-subnav {gap: 5px; padding: 9px 16px;}
+    .vb-subnav-kicker {width: 100%; margin-bottom: 2px;}
+    .vb-subnav a {font-size: .76rem; padding: 7px 10px;}
+}
 .vb-hero {
     position: relative;
     min-height: 192px;
@@ -351,17 +383,39 @@ h3 { font-size: clamp(1.1rem, 1.5vw, 1.4rem) !important; }
 
 PAGES = (
     ("home", "Trang chủ"),
-    ("overview", "Tổng quan"),
-    ("market", "Diễn biến"),
-    ("indicators", "Chỉ báo"),
-    ("history", "Lịch sử"),
+    ("overview", "Thị trường"),
+    ("history", "Phân tích"),
     ("stocks", "Cổ phiếu"),
-    ("comparison", "So sánh"),
     ("events", "Kiểm chứng"),
-    ("reports", "Báo cáo PDF"),
-    ("quality", "Chất lượng"),
-    ("support", "Hỗ trợ"),
+    ("reports", "Báo cáo"),
 )
+
+# Main navigation groups. The original leaf routes remain valid deep links.
+# Child links are real routes, so selecting a sub-page never renders the other
+# sub-pages below it or loses the user's current light/dark theme.
+NAV_CHILDREN = {
+    "overview": (
+        ("overview", "Tổng quan"),
+        ("market", "Diễn biến"),
+        ("indicators", "Chỉ báo"),
+    ),
+    "history": (
+        ("history", "Lịch sử nhiều phiên"),
+        ("comparison", "So sánh VNINDEX–VN30"),
+    ),
+    "events": (
+        ("events", "Nhật ký tín hiệu"),
+        ("quality", "Chất lượng dữ liệu"),
+    ),
+}
+PAGE_GROUP = {
+    route: group
+    for group, children in NAV_CHILDREN.items()
+    for route, _ in children
+}
+VALID_PAGES = ({key for key, _ in PAGES}
+               | set(PAGE_GROUP)
+               | {"support"})
 
 PAGE_INFO = {
     "overview": ("TỔNG QUAN THỊ TRƯỜNG", "Toàn cảnh thị trường", "Chỉ số, mức thay đổi, Breadth Ratio, số mã tăng trừ giảm và cảnh báo lệch pha từ dữ liệu đã lưu."),
@@ -731,6 +785,13 @@ DARK_CSS = r"""
 }
 .vb-hero-visual {border-color:#B48ED052;background:linear-gradient(135deg,#FFFFFF18,#B4A1C008);}
 .vb-footer,.vb-header {background:#260C3A;}
+.vb-subnav {background:#291936!important;border-bottom-color:#5A436B!important;}
+.vb-subnav-kicker {color:#C3A6D2!important;}
+.vb-subnav a {color:#EADCF3!important;}
+.vb-subnav a:hover,.vb-subnav a:focus-visible {background:#3C2950!important;color:#F8EEFF!important;}
+.vb-subnav a.vb-subnav-active {
+    background:#4F3069!important;border-color:#795A90!important;color:#FFE0C8!important;
+}
 .vb-footer p,.vb-footer a {color:#F2E6F9!important;}
 .vb-home-cta {box-shadow:0 7px 17px #00000030;}
 </style>
@@ -754,14 +815,18 @@ def render_html(markup: str):
 
 
 def render_header(page: str = "home", mode: str = "light"):
-    """Each actual page gets a consistent vector-icon nav and mode switch."""
+    """Six-item top navigation with contextual, real child-page links."""
     mode = normalise_theme(mode)
+    active_group = PAGE_GROUP.get(page, page)
     links = "".join(
         '<a href="{href}" target="_self" class="{cls}" {current}>'
         '{icon}<span>{label}</span></a>'.format(
             href=page_url(key, mode),
-            cls="vb-active" if key == page else "",
-            current='aria-current="page"' if key == page else "",
+            cls="vb-active" if key == active_group else "",
+            current=(
+                'aria-current="page"' if key == page else
+                'aria-current="location"' if key == active_group else ""
+            ),
             icon=icon_svg(PAGE_ICONS[key], 16),
             label=label,
         )
@@ -776,6 +841,24 @@ def render_header(page: str = "home", mode: str = "light"):
         f'aria-label="Chuyển sang {theme_label.lower()}" '
         f'title="{theme_label}">{theme_icon}<span>{theme_label}</span></a>'
     )
+    subnav = ""
+    if active_group in NAV_CHILDREN:
+        group_label = dict(PAGES)[active_group]
+        child_links = "".join(
+            '<a href="{href}" target="_self" class="{cls}" {current}>'
+            '{label}</a>'.format(
+                href=page_url(key, mode),
+                cls="vb-subnav-active" if key == page else "",
+                current='aria-current="page"' if key == page else "",
+                label=label,
+            )
+            for key, label in NAV_CHILDREN[active_group]
+        )
+        subnav = (
+            f'<nav class="vb-subnav" aria-label="Chức năng trong {group_label}">'
+            f'<span class="vb-subnav-kicker">{group_label}</span>'
+            f'{child_links}</nav>'
+        )
     render_html(
         f"""
         <div class="vb-header">
@@ -784,11 +867,12 @@ def render_header(page: str = "home", mode: str = "light"):
             <div><div class="vb-brand-name">VN-Breadth</div>
             <div class="vb-brand-sub">STOCK MARKET BREADTH ANALYTICS</div></div>
           </div>
-          <nav class="vb-topnav" aria-label="Các trang của VN-Breadth">
+          <nav class="vb-topnav" aria-label="Các nhóm chức năng VN-Breadth">
             {links}
             {switch}
           </nav>
         </div>
+        {subnav}
         """
     )
 
@@ -949,9 +1033,7 @@ def render_support_page():
 def render_footer(mode: str = "light"):
     nav = "".join(
         f'<p><a href="{page_url(key, mode)}" target="_self">{label}</a></p>'
-        for key, label in (("home", "Trang chủ"), ("overview", "Tổng quan"),
-                           ("indicators", "Chỉ báo"), ("stocks", "Cổ phiếu"),
-                           ("reports", "Báo cáo PDF"))
+        for key, label in ((*PAGES, ("support", "Hỗ trợ")))
     )
     render_html(
         f"""
