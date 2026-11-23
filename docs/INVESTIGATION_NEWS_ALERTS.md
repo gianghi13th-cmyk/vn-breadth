@@ -368,3 +368,56 @@ distribution of any NEO-dependent financial data. For private course
 demonstrations, disclose source, as-of time, lag and academic purpose.
 Bot availability, source accuracy and license compliance must be
 validated on VPS; CI is only offline regression coverage.
+
+## 10. Readable deep market commentary, RSS sources and Telegram charts
+
+Updated shared pure analytics module: src/analytics/ws_editorial_insights.py.
+Both Streamlit and Telegram explain the latest source observation, intraday
+breadth participation, divergence episodes with count and observation span,
+data gaps, what to check next and limitations. They never turn this into
+an investment recommendation, forecast or artificial health score.
+
+Key principles:
+- A last observation labeled tang dong thuan DOES NOT erase earlier
+  divergence events recorded during the same session.
+- A−D is the count difference, NOT change in index points; Breadth Ratio
+  excludes unchanged stocks; changes since the first stored point differ
+  from % vs the exchange reference price.
+- Event span across source observations is not guaranteed signal duration.
+- Source data availability and missing intervals are shown visibly.
+
+### Approved RSS (five publishers)
+
+Existing: VnExpress Kinh doanh, Vietstock Co phieu.
+New: CafeF Thi truong chung khoan
+(https://cafef.vn/thi-truong-chung-khoan.rss);
+VnEconomy Chung khoan (https://vneconomy.vn/chung-khoan.rss);
+BNEWS / TTXVN Chung khoan (https://bnews.vn/rss/chung-khoan-33.rss).
+Official RSS directories: https://cafef.vn/index.rss ;
+https://vneconomy.vn/rss.html ; https://bnews.vn/rss.html .
+Only publisher headlines, publication times, source names and approved
+HTTPS original-article links are shown. RSS outages are independent,
+TTL remains 15 minutes, titles are never used as proof of price causation.
+Respect publisher attribution/reuse conditions. RSS does not substitute
+for NEO streaming market data or the publisher's original article.
+
+### Telegram chart UX
+
+Reply keyboard includes /chart VNINDEX | /chart VN30. Bot sends a PNG
+with two panels (% index vs reference, % stocks up), from the same
+read-only SQLite source-minute records as the web. The line is explicitly
+broken across gaps >5 minutes and across morning/afternoon sessions.
+/breadth and /alerts requests automatically receive the same chart after
+their detailed explanatory text. Website's Telegram page has deep-linked
+chart cards. Each photo is sent only to the requesting private chat.
+PNG rendering uses Pillow, which must be available in the VPS venv.
+A missing Pillow or unavailable RSS must not stop text analytics.
+Manual fallback: .venv/bin/python -m pip install Pillow
+
+Changes are deployment-independent until git pull and service restart.
+After update: run full offline test suite, restart the Assistant service,
+and send /breadth VNINDEX, /alerts VNINDEX, /chart VN30 on Telegram;
+check the screenshot of both the long text and new PNG. Also reload
+the Streamlit Overview page and the News page (cache refreshed after TTL).
+Live financial source accuracy, RSS reachability and Telegram image delivery
+must still be checked on the real VPS; tests are offline only.
