@@ -102,9 +102,7 @@ class TelegramChartTests(TestCase):
             )
             self.assertEqual(result,7)
             self.assertEqual(photos,[
-                (GUEST,"VN30"),(ADMIN,"VNINDEX"),
                 (GUEST,"VNINDEX"),(GUEST,"VN30"),
-                (ADMIN,"VNINDEX"),(ADMIN,"VN30"),
             ])
             self.assertEqual(cursor.get(),8)
             self.assertTrue(all(recipient in (ADMIN,GUEST) for recipient,_ in sent))

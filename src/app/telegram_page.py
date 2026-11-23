@@ -1,18 +1,14 @@
-"""VN-Breadth ↔ Telegram: website landing and deep-link entry points.
+"""Website → Telegram Companion: consent-based follow-up, not a second dashboard.
 
-Only public bot username is ever read. No environment secret, local private
-chat IDs, Telegram auth tokens, or Bot API calls are exposed to Streamlit.
+Only the public bot username is read; never expose token, private Telegram
+chat ID, authentication information or subscribe from a website server.
 """
 from __future__ import annotations
 
 import os
-
 import streamlit as st
-
 from src.app.purple_theme import normalise_theme
-from src.alerts.telegram_web_bridge import (
-    bot_deep_link, read_public_identity,
-)
+from src.alerts.telegram_web_bridge import bot_deep_link, read_public_identity
 
 
 def _identity():
@@ -20,130 +16,145 @@ def _identity():
 
 
 def render_telegram_teaser(mode="light"):
-    """Small homepage bridge; remains informative without bot registration."""
-    username, _ = _identity()
+    username,_=_identity()
     with st.container(border=True):
-        left, right = st.columns([3, 1], gap="medium")
+        left,right=st.columns([3,1],gap="medium")
         with left:
-            st.markdown("#### 💬 VN-Breadth trên Telegram")
+            st.markdown("#### 🔔 Để Telegram canh thị trường giúp bạn")
             st.write(
-                "Mở trợ lý để tra cứu VNINDEX/VN30, độ rộng, nhật ký lệch pha, "
-                "tin RSS và thời điểm bản tin gần nhất — cùng nguồn dữ liệu đã lưu "
-                "với website."
+                "Xem biểu đồ và nghiên cứu sâu tại VN-Breadth Website. "
+                "Nếu muốn không bỏ lỡ những đợt lệch pha, hãy chủ động bật "
+                "cảnh báo qua Telegram. Bot sẽ nhắc khi có tín hiệu đủ điều kiện, "
+                "giải thích bằng số liệu và dẫn về đúng trang phân tích."
             )
             st.caption(
-                "Bot trả lời trong chat riêng của từng người. "
-                "Mọi người có thể nhấn Start để sử dụng; "
-                "mỗi tài khoản có giới hạn số lệnh để tránh quá tải."
+                "Chỉ gửi tin cho người đã tự đăng ký. "
+                "Không có dữ liệu hoặc tín hiệu đủ điều kiện thì không gửi cảnh báo."
             )
         with right:
             if username:
-                st.link_button("Mở trợ lý Telegram", bot_deep_link(username, "start"),
-                               use_container_width=True)
+                st.link_button(
+                    "Bắt đầu với Telegram",bot_deep_link(username,"start"),
+                    use_container_width=True,
+                )
             else:
-                st.info("Chưa đăng ký liên kết bot trên web.")
+                st.info("Chưa xác minh được tên bot công khai.")
         st.markdown(
-            f"[**Xem cách dùng và toàn bộ lệnh Telegram**]"
+            f"[**Xem cách sử dụng trợ lý theo dõi**]"
             f"(?page=telegram&theme={normalise_theme(mode)})"
         )
 
 
+def _action(username,title,description,target,label="Mở trong Telegram"):
+    with st.container(border=True):
+        st.markdown("**"+title+"**")
+        st.write(description)
+        if username:
+            st.link_button(label,bot_deep_link(username,target),
+                           use_container_width=True)
+        else:
+            st.caption("Liên kết sẽ hoạt động khi bot xác minh được tên Telegram.")
+
+
 def render_telegram_page():
-    """Public website's interactive bridge to the existing private Telegram bot."""
-    username, verified_at = _identity()
-    st.markdown("### 💬 VN-Breadth Telegram Assistant")
+    username,verified_at=_identity()
+    st.markdown("### 🔔 VN-Breadth Market Companion")
     st.write(
-        "Một cách khác để tra cứu những gì VN-Breadth đã thu thập: "
-        "website dành cho biểu đồ, bộ lọc, kiểm chứng và PDF; "
-        "Telegram dành cho tóm tắt nhanh, giải thích số liệu và cảnh báo."
+        "Trang web là nơi xem dữ liệu, biểu đồ, tìm mã cổ phiếu và kiểm chứng "
+        "từng phép tính. **Telegram không thay thế các chức năng ấy**: "
+        "bot chỉ theo dõi giúp bạn, chọn lọc việc đáng chú ý và giải thích "
+        "vì sao có cảnh báo. Khi cần xem kỹ, bot dẫn bạn về website."
     )
+
     if username:
-        st.success(f"Đã tìm thấy liên kết Telegram: @{username}")
-        st.caption(
-            "Thông tin tên bot được ghi lại khi Telegram Assistant xác minh "
-            "hồ sơ bot. Không đồng nghĩa service đang trực tuyến hoặc dữ liệu đang realtime."
-        )
-        st.link_button("🚀 Mở VN-Breadth Assistant trên Telegram",
-                       bot_deep_link(username, "start"),
+        st.success(f"Đã tìm thấy Telegram bot: @{username}")
+        st.link_button("💬 Mở trợ lý VN-Breadth",
+                       bot_deep_link(username,"start"),
                        use_container_width=True)
+        st.caption(
+            "Tên bot là thông tin công khai được xác minh khi assistant khởi động, "
+            "không chứng minh bot còn online hay WebSocket đang nhận dữ liệu."
+        )
     else:
         st.warning(
-            "Website chưa tìm thấy tên bot công khai. "
-            "Cập nhật code và khởi động lại Telegram Assistant trên VPS "
-            "để bot xác minh username với Telegram, rồi tải lại trang này. "
-            "Không nhập Bot Token vào website."
-        )
-        st.code(
-            "sudo systemctl restart vn-breadth-telegram-assistant.service",
-            language="bash",
+            "Website chưa đọc được tên bot công khai. Trên VPS hãy kiểm tra "
+            "trợ lý đang chạy và khởi động lại service nếu cần; tuyệt đối "
+            "không điền Bot Token vào trang web."
         )
 
-    st.markdown("#### Mở Telegram đúng nội dung bạn quan tâm")
-    items = [
-        ("📈 Tổng quan thị trường", "market",
-         "Điểm VNINDEX/VN30, % thay đổi, A−D, Breadth, thời gian nguồn."),
-        ("📊 Độ rộng VNINDEX", "breadth",
-         "Tỷ lệ tăng/giảm, trạng thái đồng thuận/lệch pha, số mốc."),
-        ("📊 Độ rộng VN30", "breadth_vn30",
-         "Đánh giá độ rộng VN30 độc lập, không lấy số liệu thay thế."),
-        ("📉 Biểu đồ VNINDEX", "chart",
-         "Hình chỉ số so tham chiếu và tỷ lệ mã tăng theo thời gian."),
-        ("📉 Biểu đồ VN30", "chart_vn30",
-         "Hai đường diễn biến VN30; ngắt nét khi thiếu phút dữ liệu."),
-        ("🔎 So sánh VNINDEX × VN30", "compare",
-         "Chỉ đối chiếu ở các phút nguồn hai rổ cùng được quan sát."),
-        ("🚨 Nhật ký lệch pha", "alerts",
-         "Các đợt lệch pha có từ hai phút nguồn liên tiếp trong mẫu."),
-        ("📰 Tin tức thị trường", "news",
-         "Các tiêu đề RSS công khai, có thời điểm và nguồn bài gốc."),
-        ("🧪 Chất lượng dữ liệu", "quality",
-         "Số phút hợp lệ, bản ghi loại trùng/ngoài khung và khoảng cách nguồn."),
-        ("🕒 Mốc quan sát gần nhất", "status",
-         "Kiểm tra phiên và giờ bản tin, không suy đoán kết nối realtime."),
-    ]
-    for first, second in zip(items[::2], items[1::2]):
-        left, right = st.columns(2, gap="medium")
-        for col, (label, target, description) in zip((left, right), (first, second)):
-            with col:
-                with st.container(border=True):
-                    st.markdown(f"**{label}**")
-                    st.caption(description)
-                    if username:
-                        st.link_button(
-                            "Mở trong Telegram", bot_deep_link(username, target),
-                            use_container_width=True,
-                        )
-                    else:
-                        st.caption("Có thể dùng khi liên kết bot được cấu hình.")
-
-    st.markdown("#### Bot có thể làm gì?")
-    a, b = st.columns(2)
+    st.markdown("#### 1. Để bot chủ động theo dõi")
+    a,b=st.columns(2)
     with a:
-        st.markdown("**Tra cứu chủ động**")
-        st.write(
-            "Các lệnh /market, /breadth, /compare, /alerts, /quality, "
-            "/chart, /status và /news đọc dữ liệu lưu trữ/RSS khi bạn yêu cầu. "
-            "Lệnh /breadth và /alerts gửi thêm ảnh biểu đồ khi hệ thống vẽ được. "
-            "Để xem trợ giúp trên Telegram, gửi /start hoặc /help."
-        )
+        _action(username,"🔔 Canh VNINDEX",
+                "Đăng ký nhận cảnh báo khi chỉ số và số lượng cổ phiếu "
+                "tăng/giảm diễn biến trái chiều đủ điều kiện; kèm bản tin sau phiên. "
+                "Không gửi giá liên tục từng phút.",
+                "watch_vnindex","Bật theo dõi VNINDEX")
     with b:
-        st.markdown("**Thông báo tự động**")
+        _action(username,"🔔 Canh VN30",
+                "Theo dõi độ rộng nhóm 30 cổ phiếu. VN30 và VNINDEX được "
+                "đánh giá riêng, không tự lấy dữ liệu của chỉ số này thay cho chỉ số kia.",
+                "watch_vn30","Bật theo dõi VN30")
+    st.caption(
+        "Khi mở liên kết đăng ký, Telegram có thể yêu cầu bạn bấm Start. "
+        "Bạn chỉ được đăng ký thông báo sau hành động đó. "
+        "Tắt bằng /mute VNINDEX, /mute VN30 hoặc /mute ALL."
+    )
+
+    st.markdown("#### 2. Khi thấy tín hiệu, hiểu nó có ý nghĩa gì")
+    a,b=st.columns(2)
+    with a:
+        _action(username,"❓ Vì sao VNINDEX lệch pha?",
+                "Đọc lời giải thích đợt gần nhất, số mã tăng–giảm, thời điểm "
+                "và lý do không thể coi tín hiệu là dự báo.",
+                "why_vnindex","Giải thích VNINDEX")
+    with b:
+        _action(username,"❓ Vì sao VN30 lệch pha?",
+                "Xem chứng cứ của tín hiệu VN30; nếu chưa có dữ liệu "
+                "đủ điều kiện, bot nói rõ thay vì suy đoán.",
+                "why_vn30","Giải thích VN30")
+
+    st.markdown("#### 3. Chỉ cần một bản tin ngắn")
+    a,b=st.columns(2)
+    with a:
+        _action(username,"📝 Tóm tắt VNINDEX",
+                "Bản tin dễ đọc về chỉ số, mức lan tỏa và các đợt lệch pha "
+                "đã ghi nhận; không thay thế báo cáo web.",
+                "brief_vnindex","Đọc bản tin VNINDEX")
+    with b:
+        _action(username,"📝 Tóm tắt VN30",
+                "Tóm tắt cùng phương pháp cho VN30, không gộp hai nhóm mã "
+                "thành một nhận định thiếu căn cứ.",
+                "brief_vn30","Đọc bản tin VN30")
+
+    st.markdown("#### Cách liên kết hai sản phẩm")
+    st.write(
+        "Khi có cảnh báo, bot hướng dẫn dùng **/why VNINDEX** hoặc "
+        "**/why VN30** để hiểu nhanh. Từ đó dùng **/open VNINDEX** "
+        "hay **/open VN30** để đến trang kiểm chứng trên website. "
+        "Muốn tìm một mã cổ phiếu như FPT, gõ **/stock FPT**: "
+        "bot dẫn đến khu tra cứu của website, chứ không nhồi cả biểu đồ vào chat."
+    )
+    with st.expander("Các lệnh kỹ thuật và cách hủy đăng ký"):
         st.write(
-            "Một timer riêng kiểm tra lệch pha đủ điều kiện theo lịch và "
-            "gửi tổng kết nếu có dữ liệu trong khung giờ đã cấu hình. "
-            "Hiện thông báo tự động chỉ gửi cho tài khoản quản trị; "
-            "khách truy cập khác tự tra cứu bằng lệnh /alerts."
+            "Gõ /watchlist để xem chỉ số đã đăng ký; /mute ALL để hủy hết. "
+            "Người muốn đối chiếu số liệu có thể dùng lệnh cũ /market, "
+            "/breadth VNINDEX, /alerts VN30, /chart VN30, /news, "
+            "/quality hoặc /status. Biểu đồ Telegram được gửi khi "
+            "bạn chủ động gọi /chart; tra cứu toàn diện thuộc về website."
         )
 
     st.info(
-        "🔒 **Quyền truy cập:** Bot cho phép mọi người tra cứu chủ động qua "
-        "chat Telegram riêng, không xử lý chat nhóm và có giới hạn tần suất. "
-        "Cảnh báo định kỳ vẫn chỉ gửi cho tài khoản quản trị. "
-        "Website không lưu hoặc công khai Bot Token hay Chat ID."
+        "🔒 Mỗi tài khoản phải tự bấm đăng ký trong chat riêng. "
+        "Dịch vụ thử nghiệm giới hạn tối đa 20 người đăng ký cảnh báo để "
+        "không quá tải VPS; những tài khoản khác vẫn tra cứu chủ động được. "
+        "Bot không phục vụ chat nhóm. Cảnh báo chỉ phát nếu timer thông báo "
+        "đang hoạt động, có dữ liệu hợp lệ và tín hiệu đủ điều kiện."
     )
     st.caption(
-        "Dữ liệu dựa trên phút thực tế đã lưu trong SQLite; không nội suy thời gian "
-        "thiếu, không xác nhận giá đóng cửa chính thức và không khuyến nghị giao dịch. "
-        "Liên kết Telegram sử dụng tính năng Start Parameter chính thức; "
-        "bạn cần nhấn Start trong Telegram khi được yêu cầu."
+        "Đường dẫn từ bot về website chỉ hoạt động công khai nếu quản trị viên "
+        "cấu hình tên miền HTTPS hợp lệ. Khi web chỉ mở qua VS Code Port Forward, "
+        "bot giải thích cách mở riêng thay vì gửi localhost như liên kết công khai. "
+        "Chỉ dùng dữ liệu NEO đã lưu và tin tức dẫn nguồn; không phải "
+        "báo giá trực tiếp hoặc khuyến nghị giao dịch."
     )

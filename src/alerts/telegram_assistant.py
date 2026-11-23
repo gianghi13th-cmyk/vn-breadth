@@ -37,6 +37,10 @@ from src.alerts.telegram_chart import render_market_png, send_market_photo
 from src.news.rss_context import fetch_headlines
 from src.alerts.telegram_web_bridge import write_public_identity, public_dashboard_link
 from src.alerts.telegram_access import public_private_message, RequestLimiter
+from src.alerts.telegram_companion import (
+    SubscriptionStore, preference_reply, explain_last_signal, short_brief,
+    valid_chat,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DB = ROOT / "data" / "vn_breadth.db"
@@ -46,8 +50,15 @@ LOG = logging.getLogger("vnbreadth_telegram_assistant")
 TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]{12,}\Z")
 CHAT_RE = re.compile(r"-?\d{4,20}\Z")
 COMMANDS = (
-    ("start", "Giới thiệu và cách sử dụng"),
+    ("start", "Trợ lý theo dõi thị trường"),
     ("help", "Danh sách lệnh"),
+    ("watch", "Đăng ký nhận cảnh báo theo chỉ số"),
+    ("mute", "Tắt nhận cảnh báo theo chỉ số"),
+    ("watchlist", "Xem các chỉ số đang theo dõi"),
+    ("why", "Vì sao có cảnh báo lệch pha?"),
+    ("brief", "Bản tin nhanh có giải thích"),
+    ("open", "Đường dẫn đến phân tích trên website"),
+    ("stock", "Mở tra cứu một mã cổ phiếu trên website"),
     ("market", "Tóm tắt VNINDEX và VN30"),
     ("breadth", "Độ rộng thị trường và trạng thái"),
     ("alerts", "Các đợt lệch pha đã ghi nhận"),
@@ -61,84 +72,69 @@ COMMANDS = (
 INDICES = ("VNINDEX", "VN30")
 
 # Static Telegram HTML only: no external market text is ever formatted as HTML.
-WELCOME = """📊 <b>CHÀO MỪNG ĐẾN VN-BREADTH!</b>
-<i>Market Breadth &amp; Divergence Monitor · Trợ lý phân tích thị trường Việt Nam</i>
+WELCOME = """🔔 <b>CHÀO MỪNG ĐẾN VN-BREADTH!</b>
+<i>Market Companion · Trợ lý theo dõi thị trường bên cạnh website</i>
 
-👋 Xin chào! Mình là trợ lý Telegram của <b>VN-Breadth</b>.
+👋 Mình giúp bạn <b>không phải mở website liên tục</b> để canh độ rộng thị trường.
+Website là nơi xem biểu đồ, tra cứu cổ phiếu và phân tích kỹ. Telegram làm 3 việc khác: <b>theo dõi thay bạn, giải thích cảnh báo và dẫn đúng trang để kiểm chứng</b>.
 
-💡 <b>VÌ SAO CÓ VN-BREADTH?</b>
-Có khi VNINDEX tăng điểm nhưng phần lớn cổ phiếu trên thị trường lại giảm. Nhìn chỉ số thôi có thể chưa phản ánh hết mức độ lan tỏa của xu hướng.
-VN-Breadth giúp bạn đối chiếu <b>hướng biến động của chỉ số</b> với <b>số mã tăng – giảm</b>, từ đó nhận diện đồng thuận hoặc lệch pha theo từng mốc đã quan sát.
+📡 <b>DỮ LIỆU Ở ĐÂU?</b>
+VN-Breadth nhận VPBankS NEO Market Stream qua WebSocket, lưu các bản tin vào SQLite. Bot đọc dữ liệu đã lưu; không phải bảng giá khớp lệnh trực tiếp.
 
-📡 <b>HỆ THỐNG LẤY DỮ LIỆU Ở ĐÂU?</b>
-• Dữ liệu chỉ số VNINDEX/VN30 từ VPBankS NEO Market Stream, được chương trình lưu vào cơ sở dữ liệu SQLite.
-• Chỉ báo tính trên các phút nguồn hợp lệ đã ghi nhận, không tự điền mốc bị thiếu.
-• Tin tức dẫn đến bài RSS gốc từ các nguồn báo tài chính công khai.
-• Mỗi kết quả ghi rõ thời điểm dữ liệu; ngoài giờ giao dịch không được hiểu là giá đang chạy trực tiếp.
+🧭 <b>BẢNG LỆNH ĐẶC BIỆT</b>
 
-🧭 <b>BẢNG LỆNH CỦA BẠN</b>
+🔔 <b>/watch VNINDEX</b> hoặc <b>/watch VN30</b>
+Tự đăng ký nhận cảnh báo lệch pha và bản tin cuối phiên cho chỉ số bạn chọn. Chỉ gửi nếu có dữ liệu đủ điều kiện và bộ thông báo đang hoạt động.
 
-📈 <b>/market</b> — Tình hình VNINDEX và VN30
-Xem điểm chỉ số, % thay đổi, mã tăng/giảm, Breadth Ratio, A−D, trạng thái và thời điểm quan sát.
+❓ <b>/why VNINDEX</b> hoặc <b>/why VN30</b>
+Đọc lý do của đợt lệch pha gần nhất: số mã tăng/giảm, thời gian, ý nghĩa và giới hạn. Không coi đó là dự báo.
 
-📊 <b>/breadth VNINDEX</b> | <b>/breadth VN30</b> — Độ rộng theo từng chỉ số
-Xem tỷ lệ mã tăng, Breadth trung bình, số phút đủ dữ liệu và số mốc lệch pha.
-Bạn có thể chọn trực tiếp một trong hai nút VNINDEX hoặc VN30 trên bàn phím.
+📝 <b>/brief VNINDEX</b> hoặc <b>/brief VN30</b>
+Nhận bản tin ngắn, dễ hiểu; muốn phân tích sâu thì mở website.
 
-🚨 <b>/alerts VNINDEX</b> | <b>/alerts VN30</b> — Nhật ký lệch pha theo chỉ số
-Xem những đợt chỉ số và độ rộng đi ngược chiều có từ 2 mốc quan sát liên tiếp.
+🌐 <b>/open VNINDEX</b> hoặc <b>/open VN30</b>
+Đến trang phân tích tương ứng trên website nếu đã có HTTPS công khai.
+Dùng <b>/stock FPT</b> để đến mục tra cứu FPT trên web, nếu đã cấu hình liên kết.
 
-📉 <b>/chart VNINDEX</b> | <b>/chart VN30</b> — Biểu đồ ngay trong chat
-Xem 2 đường diễn biến: phần trăm biến động chỉ số và tỷ lệ mã tăng theo phút lưu được.
-Bấm /market sẽ nhận biểu đồ của cả hai chỉ số; /breadth và /alerts gửi kèm biểu đồ của chỉ số được chọn nếu dữ liệu có sẵn.
+🔕 <b>/mute VNINDEX</b> · <b>/mute VN30</b> · <b>/mute ALL</b>
+Tắt thông báo bất cứ lúc nào. <b>/watchlist</b> cho biết bạn đang theo dõi gì.
 
-📰 <b>/news</b> — Tin tức thị trường
-Nhận tối đa 5 tiêu đề, giờ đăng, tên nguồn và đường dẫn bài gốc.
-Thử <code>/news ngân hàng</code> để lọc theo từ khóa.
-
-🔎 <b>/compare</b> — Đối chiếu VNINDEX–VN30 ở các phút có dữ liệu của cả hai.
-🧪 <b>/quality</b> — Kiểm tra độ phủ bản tin và các khoảng thiếu.
-🕒 <b>/status</b> — Kiểm tra ngày/giờ nguồn được lưu (không phải trạng thái realtime).
-🌐 <b>/website</b> — Mở website nếu đã cấu hình HTTPS công khai.
-
-❓ <b>/help</b> — Xem nhanh danh sách lệnh.
-🏠 <b>/start</b> — Mở lại phần giới thiệu này.
+📊 <b>CÁC LỆNH TRA CỨU CŨ VẪN DÙNG ĐƯỢC</b>
+/market, /breadth VNINDEX, /alerts VNINDEX, /chart VN30, /news, /compare, /quality và /status. Nhưng phần biểu đồ và báo cáo đầy đủ được ưu tiên trên website.
 
 🔔 <b>CẢNH BÁO TỰ ĐỘNG</b>
-Chức năng gửi cảnh báo chủ động hiện chỉ dành cho tài khoản quản trị VN-Breadth. Mọi người có thể dùng lệnh /alerts để xem nhật ký tín hiệu đã lưu; bot không tự động gửi thông báo cho người dùng mới.
+Khi mới mở bot, bạn chưa được đăng ký thông báo. Chỉ sau khi tự chọn /watch, bot mới có thể gửi thông báo cho chat của bạn. Quản trị viên vẫn có luồng thông báo riêng.
 
-⚠️ <b>LƯU Ý QUAN TRỌNG</b>
-Đây là dự án FinTech phục vụ học tập và phân tích mô tả, không dự báo giá, không đặt lệnh và không phải khuyến nghị mua/bán. Kết quả phụ thuộc độ đầy đủ và độ trễ của dữ liệu nguồn.
+⚠️ <b>LƯU Ý</b>
+Những cảnh báo chỉ mô tả dữ liệu đã ghi nhận, không phải khuyến nghị mua/bán. Ngoài giờ giao dịch, bot có thể hiển thị phiên gần nhất.
 
 👇 <b>BẮT ĐẦU NGAY</b>
-Chạm nút <b>/market</b> ở bàn phím phía dưới để xem bản tóm tắt mới nhất đã lưu nhé!"""
+Bấm /watch VNINDEX nếu bạn muốn bot theo dõi thay, hoặc /why VNINDEX để xem lý do một tín hiệu đã ghi nhận!"""
 
 BOT_DESCRIPTION = (
-    "VN-Breadth giúp theo dõi độ rộng thị trường chứng khoán Việt Nam, "
-    "đối chiếu VNINDEX/VN30 với số mã tăng – giảm, xem nhật ký lệch pha "
-    "và đọc tiêu đề tin tức RSS có nguồn. Dữ liệu quan sát đã lưu, "
-    "không phải báo giá trực tiếp hay khuyến nghị đầu tư. Nhấn Start để xem hướng dẫn."
+    "Trợ lý đồng hành VN-Breadth: chọn chỉ số để nhận cảnh báo lệch pha, "
+    "giải thích bằng số liệu, xem bản tin nhanh và mở phân tích đầy đủ trên website. "
+    "Dữ liệu NEO đã lưu; không dự báo, không khuyến nghị giao dịch."
 )
 BOT_SHORT_DESCRIPTION = (
-    "VN-Breadth: độ rộng VNINDEX/VN30, lệch pha và tin tức theo dữ liệu đã lưu."
+    "Trợ lý canh độ rộng VNINDEX/VN30, nhắc lệch pha và giải thích tín hiệu."
 )
 
 
 def welcome_keyboard():
-    """Telegram ReplyKeyboardMarkup: visible, tappable slash commands."""
+    """Companion-first ReplyKeyboardMarkup; detailed charts remain opt-in."""
     return {
         "keyboard": [
-            ["/breadth VNINDEX", "/breadth VN30"],
-            ["/alerts VNINDEX", "/alerts VN30"],
-            ["/chart VNINDEX", "/chart VN30"],
-            ["/market", "/compare"],
-            ["/news", "/quality"],
-            ["/status", "/website"],
+            ["/watch VNINDEX", "/watch VN30"],
+            ["/why VNINDEX", "/why VN30"],
+            ["/brief VNINDEX", "/brief VN30"],
+            ["/open VNINDEX", "/open VN30"],
+            ["/watchlist", "/mute ALL"],
             ["/help", "/start"],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
-        "input_field_placeholder": "Chọn lệnh VN-Breadth hoặc gõ /help",
+        "input_field_placeholder": "Theo dõi /watch · Giải thích /why · Tin nhanh /brief",
     }
 
 
@@ -546,6 +542,18 @@ DEEP_START = {
     "quality": ("CHẤT LƯỢNG DỮ LIỆU", lambda reader,cache,now:quality_message(reader,now)),
     "status": ("MỐC DỮ LIỆU", lambda reader,cache,now:status_message(reader,now)),
     "help": ("DANH SÁCH LỆNH", lambda reader,cache,now:HELP),
+    "why_vnindex": ("GIẢI THÍCH LỆCH PHA VNINDEX",
+                    lambda reader,cache,now:explain_last_signal(reader,now,"VNINDEX")),
+    "why_vn30": ("GIẢI THÍCH LỆCH PHA VN30",
+                 lambda reader,cache,now:explain_last_signal(reader,now,"VN30")),
+    "brief_vnindex": ("BẢN TIN NHANH VNINDEX",
+                      lambda reader,cache,now:short_brief(reader,now,"VNINDEX")),
+    "brief_vn30": ("BẢN TIN NHANH VN30",
+                   lambda reader,cache,now:short_brief(reader,now,"VN30")),
+    "open_vnindex": ("MỞ WEBSITE PHÂN TÍCH VNINDEX",
+                    lambda reader,cache,now:open_website_message(reader,now,"VNINDEX")),
+    "open_vn30": ("MỞ WEBSITE PHÂN TÍCH VN30",
+                  lambda reader,cache,now:open_website_message(reader,now,"VN30")),
 }
 
 
@@ -569,20 +577,61 @@ def welcome_with_context(target, reader, cache, now):
 
 
 HELP = (
-    "VN-Breadth Assistant · Lệnh hỗ trợ:\n"
-    "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
-    "/breadth VNINDEX hoặc /breadth VN30 — phân tích độ rộng từng chỉ số\n"
-    "/alerts VNINDEX hoặc /alerts VN30 — nhật ký lệch pha từng chỉ số\n"
-    "/chart VNINDEX hoặc /chart VN30 — đồ thị gửi ảnh trong chat\n"
-    "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
-    "/compare — đối chiếu VNINDEX/VN30 ở phút chung\n"
-    "/quality — thống kê độ phủ từng chỉ số\n"
-    "/status — ngày/giờ dữ liệu chỉ số đã lưu\n"
-    "/website — link về website (nếu có HTTPS công khai)\n"
-    "/help — danh sách lệnh\n\n"
-    "Lệnh /breadth và /alerts không có tham số vẫn mặc định VNINDEX.\n"
-    "Bot chỉ dùng dữ liệu lưu trữ, không dự báo hoặc đặt lệnh giao dịch."
+    "VN-Breadth · Trợ lý đồng hành (khác với website)\n\n"
+    "🔔 /watch VNINDEX | /watch VN30 — bật thông báo tự động theo chỉ số\n"
+    "🔕 /mute VNINDEX | /mute VN30 | /mute ALL — tắt thông báo\n"
+    "📋 /watchlist — xem đăng ký hiện có\n"
+    "❓ /why VNINDEX | /why VN30 — giải thích đợt lệch pha gần nhất\n"
+    "📝 /brief VNINDEX | /brief VN30 — bản tin nhanh có ý nghĩa\n"
+    "🌐 /open VNINDEX | /open VN30 — trang phân tích web\n"
+    "🔎 /stock FPT — link tra cứu mã cổ phiếu trên website\n\n"
+    "Tùy chọn khi cần thêm số liệu: /market, /breadth VNINDEX, "
+    "/breadth VN30, /alerts VNINDEX, /alerts VN30, "
+    "/chart VNINDEX, /chart VN30, /news, /compare, /quality, /status.\n\n"
+    "/help — xem lại toàn bộ lệnh đang hỗ trợ.\n"
+    "Người mới không nhận cảnh báo cho đến khi chủ động /watch. "
+    "Không có tín hiệu đủ điều kiện thì bot không gửi thông báo. "
+    "Kết quả chỉ là phân tích mô tả, không khuyến nghị giao dịch."
 )
+
+
+def contextual_website_link(page, *, date=None, code=None, symbol=None):
+    """Only https public web links, with strict fixed filters."""
+    url = public_dashboard_link(
+        os.environ.get("VNBREADTH_PUBLIC_WEB_URL", ""),
+        page,
+        trading_date=date, index_code=code, symbol=symbol,
+    )
+    return url
+
+
+def open_website_message(reader, now, code="VNINDEX", *, symbol=None):
+    if code not in INDICES:
+        return "Cách dùng: /open VNINDEX hoặc /open VN30."
+    date, rows, count = reader(code,now)
+    page="stocks" if symbol is not None else "events"
+    url=contextual_website_link(page,date=date,code=code,symbol=symbol)
+    if url:
+        if symbol is not None:
+            return (
+                f"🔎 Tra cứu {symbol} trên VN-Breadth Website:\n{url}\n"
+                "Web chỉ có dữ liệu của những mã NEO đã thực sự lưu trong ngày. "
+                "Nếu chưa có bản tin, trang sẽ thông báo rõ."
+            )
+        return (
+            f"🌐 Phân tích {code} trên VN-Breadth Website:\n{url}\n"
+            "Xem biểu đồ theo mốc, trạng thái lệch pha, độ phủ dữ liệu và "
+            "những khoảng thiếu. Hãy đối chiếu ngày giờ của tín hiệu."
+        )
+    suffix=(f" Chọn ngày {date} và mã {symbol}." if symbol else
+            f" Chọn {code} và ngày {date}." if date else "")
+    return (
+        "Website chưa có địa chỉ HTTPS công khai nên Telegram không thể "
+        "tạo link dùng cho tất cả mọi người. Nếu bạn quản trị VPS, "
+        "mở website qua VS Code Port Forward ở "
+        "http://localhost:8502/?page="+page+"."
+        +suffix+" Không chia sẻ địa chỉ localhost như đường dẫn công khai."
+    )
 
 
 def command_response(text, reader, cache, now):
@@ -599,6 +648,33 @@ def command_response(text, reader, cache, now):
         return HELP
     if command == "market":
         return HELP if args else market_message(reader, now)
+    if command in ("watch","mute","watchlist"):
+        return (
+            "Lệnh thay đổi đăng ký được xử lý riêng cho chính chat Telegram "
+            "của bạn. Hãy gửi /watch VNINDEX, /watch VN30, /mute ALL "
+            "hoặc /watchlist trực tiếp trong chat."
+        )
+    if command in ("why","brief","open"):
+        code=args.upper() if args else "VNINDEX"
+        if code not in INDICES:
+            return f"Cách dùng: /{command} VNINDEX hoặc /{command} VN30."
+        if command=="why":
+            result=explain_last_signal(reader,now,code)
+            date,rows,raw=reader(code,now)
+            link=contextual_website_link("events",date=date,code=code)
+            return result+("\n\n🌐 Xem biểu đồ và kiểm chứng: "+link if link else "")
+        if command=="brief":
+            result=short_brief(reader,now,code)
+            date,rows,raw=reader(code,now)
+            link=contextual_website_link("overview",date=date,code=code)
+            return result+("\n\n🌐 Phân tích sâu: "+link if link else "")
+        return open_website_message(reader,now,code)
+    if command=="stock":
+        from src.analytics.ws_stock_insights import clean_stock_symbol
+        symbol=clean_stock_symbol(args)
+        if symbol is None:
+            return "Cách dùng: /stock FPT hoặc /stock HPG. Chỉ nhập một mã."
+        return open_website_message(reader,now,"VNINDEX",symbol=symbol)
     if command in ("breadth", "alerts", "chart"):
         code = args.upper() if args else "VNINDEX"
         if code not in INDICES:
@@ -676,7 +752,7 @@ class OffsetStore:
 
 def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                    cache, now=None, first_started_at=None, public_mode=False,
-                   limiter=None, send_chart=None):
+                   limiter=None, send_chart=None, subscriptions=None):
     """Acknowledge only processed updates; public replies go to their own chat.
 
     Public sender validation is separate from legacy authorized_message so
@@ -711,7 +787,28 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 cursor.save(update_id)
                 continue
             try:
-                response = command_response(command, reader, cache, now)
+                opts = re.fullmatch(
+                    r"/(watch|mute|watchlist)(?:@[A-Za-z0-9_]+)?"
+                    r"(?:\s+([A-Za-z0-9]+))?",
+                    command.strip(), re.IGNORECASE,
+                )
+                from_site = re.fullmatch(
+                    r"/start(?:@[A-Za-z0-9_]+)?\s+(watch_vnindex|watch_vn30)",
+                    command.strip(), re.IGNORECASE,
+                )
+                if subscriptions is not None and opts:
+                    response=preference_reply(
+                        opts.group(1).lower(),opts.group(2) or "",
+                        recipient,subscriptions
+                    )
+                elif subscriptions is not None and from_site:
+                    selected=("VNINDEX" if from_site.group(1).lower()
+                              =="watch_vnindex" else "VN30")
+                    response=WELCOME+"\n\n<b>ĐĂNG KÝ TỪ WEBSITE</b>\n"+html_escape(
+                        preference_reply("watch",selected,recipient,subscriptions)
+                    )
+                else:
+                    response = command_response(command, reader, cache, now)
             except Exception as exc:
                 LOG.warning("Không xử lý được lệnh do dữ liệu: %s",
                             type(exc).__name__)
@@ -728,7 +825,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                 # Failed photo uploads never erase a successful text response.
                 if send_chart is not None:
                     match = re.fullmatch(
-                        r"/(?:breadth|alerts|chart)(?:@[A-Za-z0-9_]+)?"
+                        r"/chart(?:@[A-Za-z0-9_]+)?"
                         r"(?:\s+(VNINDEX|VN30))?",
                         command.strip(),re.IGNORECASE,
                     )
@@ -736,13 +833,7 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         r"/start(?:@[A-Za-z0-9_]+)?\s+(chart|chart_vn30)",
                         command.strip(),re.IGNORECASE,
                     )
-                    market_command = re.fullmatch(
-                        r"/market(?:@[A-Za-z0-9_]+)?",
-                        command.strip(), re.IGNORECASE,
-                    )
-                    if market_command:
-                        codes = ("VNINDEX","VN30")
-                    elif match:
+                    if match:
                         codes = ((match.group(1) or "VNINDEX").upper(),)
                     elif deep_target:
                         codes = ("VN30" if deep_target.group(1).lower()
@@ -773,6 +864,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
     stop = stop or threading.Event()
     cache = NewsCache()
     limiter = RequestLimiter() if is_public else None
+    subscriptions = SubscriptionStore()
     started_at = int(time.time())
     store = OffsetStore(state_db)
     initial = store.get() < 0
@@ -856,7 +948,7 @@ def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
                     send=send, reader=reader, cache=cache,
                     first_started_at=started_at if initial else None,
                     public_mode=is_public, limiter=limiter,
-                    send_chart=send_chart,
+                    send_chart=send_chart, subscriptions=subscriptions,
                 )
                 # Never log message text, chat ID or credentials.
                 if processed:

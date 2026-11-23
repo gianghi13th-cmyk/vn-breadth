@@ -305,3 +305,55 @@ Real-time requirement caveat: this design documents WebSocket ingestion,
 near-real-time persistence and refresh, but not direct tick-by-tick display.
 Match the lecturer's exact acceptable latency and proof requirements before
 claiming full realtime compliance.
+
+## Individual stock lookup and companion alerts (2026-11-23)
+
+**Website, Stocks tab:** Search by validated stock symbol (FPT, HPG, VCB,
+etc.) for **actually saved** NEO WebSocket stockInfo observations. No
+fallback invented quotes, no arbitrary REST fetch and no implication that
+the collector holds every listed stock. The stock view includes price,
+percentage change vs reference, cumulative traded volume/value, foreign
+net trading value when present, a five-minute-observation chart which
+breaks across large gaps and lunch, and detailed Vietnamese explanation.
+Market comparison only uses the **latest index source snapshot not after
+the actual stock reception timestamp, no more than 5 minutes older**.
+The comparison is a percentage-point difference, NOT alpha, causal
+attribution, forecast or a same-trade-time claim. NEO's stockInfo
+closePrice may mean latest matched price during a session, not official
+closing price. The stock chart is not a candle chart.
+
+**Telegram Market Companion:** Its main keyboard now emphasizes
+`/watch VNINDEX|VN30` (opt-in), `/why VNINDEX|VN30` (explain the latest
+recorded divergence), `/brief VNINDEX|VN30` (short source-grounded recap),
+`/open VNINDEX|VN30` (a link to a web evidence page if HTTPS configured),
+`/stock FPT` (the web lookup, not another price dashboard), `/watchlist`
+and `/mute ALL`. The older technical commands remain usable manually;
+PNG plots are sent **only** for explicit `/chart ...` requests.
+
+Subscriber preferences are in data/telegram_subscriptions.db, created
+locally with file mode 0600, and contain only numeric Telegram private-chat
+IDs and selected indices. Strict sender==chat validation is applied before
+any command can change a preference. Up to 20 unique subscriber accounts
+may opt in for this class-project service. After a user opts in, the
+existing vn-breadth-telegram.timer (if ENABLED and RUNNING) sends eligible
+divergence alerts and after-session summaries to the opted-in chats;
+each chat+notice has its own deduplication record. Guests receive no pushes
+by default. The original admin notifications continue independently.
+Blocked chats are removed from subscriptions.
+
+Public links to the web require a real HTTPS domain in the existing
+private VNBREADTH_PUBLIC_WEB_URL environment variable. Otherwise the bot
+explains how the operator can view their port-forwarded site privately;
+it never treats localhost as public. Date/index/symbol query arguments are
+strictly allowlisted.
+
+Deployment: git pull, run `python -m unittest discover -s tests -p 'test_*.py' -q`
+using .venv/bin/python, then restart both the interactive Telegram assistant
+and Streamlit process (if running); the one-way timer reads the new code
+on its next invocation. Check `systemctl status vn-breadth-telegram.timer`
+and `journalctl -u vn-breadth-telegram.service` to verify push delivery.
+Test first with two different real private Telegram accounts; offline tests
+cannot verify live Bot API, source data, email/IP/data-redistribution rights.
+
+Do not grant unbounded notification subscriptions or expose NEO credentials.
+Confirm the market-data redistribution license before promoting a public bot.

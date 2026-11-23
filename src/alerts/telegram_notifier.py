@@ -14,9 +14,13 @@ from contextlib import closing
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from src.analytics.ws_product_features import investigate_events, market_health, market_minutes
+from src.analytics.ws_deep_analysis import STATE_NAMES
+from src.alerts.telegram_companion import SubscriptionStore, SUBSCRIPTIONS_DB
+from src.alerts.telegram_web_bridge import public_dashboard_link
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,31 +29,72 @@ LEDGER_DB = ROOT / "data" / "telegram_alerts.db"
 
 
 def build_alert_message(index_code, event, latest_source):
-    """Deterministic message with source timestamp and risk disclaimer."""
-    start = event["start"].strftime("%d/%m/%Y %H:%M")
-    breadth = event["breadth_start"]
-    ratio = f"{breadth:.1f}%" if breadth is not None else "N/A"
+    """Evidence-backed alert + one useful next action, not a trading signal."""
+    started=event["start"]
+    begin=started.strftime("%d/%m/%Y %H:%M")
+    breadth=event.get("breadth_start")
+    ratio=(f"{breadth:.1f}".replace(".",",")+"%"
+           if breadth is not None else "chưa rõ")
+    ad=event.get("ad_start")
+    ad_text=f"{ad:+.0f} mã" if ad is not None else "chưa rõ"
+    reading=(
+        "Chỉ số đang tăng so tham chiếu nhưng số mã giảm nhiều hơn mã tăng: "
+        "sắc xanh của chỉ số chưa được số đông cổ phiếu ủng hộ."
+        if event.get("state")=="up_divergent" else
+        "Chỉ số đang giảm so tham chiếu nhưng số mã tăng nhiều hơn mã giảm: "
+        "độ rộng và điểm chỉ số chưa cùng chiều."
+    )
+    destination=public_dashboard_link(
+        os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
+        "events",trading_date=started.date().isoformat(),index_code=index_code,
+    )
+    link=(
+        "\n🌐 Kiểm chứng biểu đồ và mốc nguồn: "+destination
+        if destination else
+        "\n🌐 Muốn xem biểu đồ chi tiết: /open "+index_code+
+        " (chỉ mở trực tiếp khi website có HTTPS công khai)."
+    )
     return (
-        f"VN-Breadth | {index_code} | {event['label']}\n"
-        f"Phát hiện: {start} (giờ Việt Nam)\n"
-        f"Breadth khi phát hiện: {ratio}\n"
-        f"Số mốc đã ghi nhận trong đợt: {event['source_points']}\n"
-        f"Mốc nguồn mới nhất: {latest_source.strftime('%H:%M')}\n"
-        "Phân loại theo dấu chỉ số và A−D, không phải tín hiệu mua/bán. "
-        "Độ trải bản tin không đại diện cho thời gian tín hiệu liên tục."
+        f"🔔 VN-Breadth | Cảnh báo lệch pha {index_code}\n"
+        f"Phát hiện từ {begin} (giờ Việt Nam).\n\n"
+        "ĐIỀU ĐÁNG CHÚ Ý\n"+reading+"\n\n"
+        "DỮ LIỆU KHI BẮT ĐẦU ĐỢT\n"
+        f"Chênh lệch số mã tăng–giảm (A−D): {ad_text}.\n"
+        f"Tỷ lệ mã tăng (không tính đứng giá): {ratio}.\n"
+        f"Số mốc nguồn thuộc đợt: {event['source_points']}. "
+        f"Mốc nguồn gần nhất: {latest_source:%H:%M}.\n\n"
+        "TẠI SAO CẦN CHÚ Ý?\n"
+        "Điểm chỉ số không phải lúc nào cũng cho biết phần lớn cổ phiếu "
+        "đang tăng hay giảm. Nhưng đây chỉ là mô tả hai chiều dữ liệu, "
+        "không dự báo đảo chiều. Các mốc không chứng minh tín hiệu liên tục.\n\n"
+        f"❓ Giải thích kỹ và giới hạn: /why {index_code}"
+        +link+"\n"
+        "Không phải khuyến nghị mua/bán."
     )
 
 
 def build_daily_summary(index_code, health, day):
-    mean = health["mean_breadth"]
-    avg = f"{mean:.1f}%" if mean is not None else "N/A"
+    """One concise recap; do not infer a closing auction or full-day coverage."""
+    mean=health["mean_breadth"]
+    avg=(f"{mean:.1f}".replace(".",",")+"%"
+         if mean is not None else "không có dữ liệu")
+    state=STATE_NAMES.get(health.get("last_state"),"chưa xác định")
+    url=public_dashboard_link(
+        os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
+        "overview",trading_date=day,index_code=index_code,
+    )
+    link=("\n🌐 Xem đầy đủ biểu đồ: "+url if url else
+          "\n🌐 Xem chi tiết: /open "+index_code)
     return (
-        f"VN-Breadth | Tóm tắt ngày {day} | {index_code}\n"
-        f"Phút quan sát hợp lệ: {health['eligible_minutes']}\n"
-        f"Breadth trung bình trong mẫu: {avg}\n"
-        f"Mốc lệch pha: {health['divergent_minutes']}\n"
-        "Chỉ từ dữ liệu đã lưu, không mặc định giá đóng cửa; "
-        "không khuyến nghị đầu tư."
+        f"📝 VN-Breadth | Bản tin sau phiên {day} | {index_code}\n"
+        "Dữ liệu cuối mẫu: "+state+".\n"
+        f"Có {health['eligible_minutes']} phút nguồn hợp lệ trong mẫu lưu; "
+        f"tỷ lệ mã tăng trung bình trên các mốc tính được: {avg}.\n"
+        f"Phát hiện {health['divergent_minutes']} mốc có độ rộng "
+        "và điểm chỉ số trái chiều.\n"
+        "Đây là các bản tin hệ thống đã thu thập, không mặc định đủ "
+        "mọi phút trong phiên và không xác nhận giá đóng cửa chính thức."
+        +link+"\nKhông phải khuyến nghị giao dịch."
     )
 
 
@@ -99,7 +144,8 @@ def eligible_notifications(rows, index_code, now):
     return alerts
 
 
-def run_once(*, now=None, source_db=DATA_DB, ledger_db=LEDGER_DB):
+def run_once(*, now=None, source_db=DATA_DB, ledger_db=LEDGER_DB,
+             subscriber_db=SUBSCRIPTIONS_DB):
     token = os.environ.get("VNBREADTH_TELEGRAM_TOKEN", "")
     chat_id = os.environ.get("VNBREADTH_TELEGRAM_CHAT_ID", "")
     if not token or not chat_id:
@@ -122,19 +168,65 @@ def run_once(*, now=None, source_db=DATA_DB, ledger_db=LEDGER_DB):
         return "Không có thông báo mới đủ điều kiện."
     Path(ledger_db).parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(ledger_db, timeout=10)) as ledger:
+        ledger.execute("PRAGMA busy_timeout=8000")
         ledger.execute("CREATE TABLE IF NOT EXISTS deliveries "
                        "(notice_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL)")
-        ledger.execute("DELETE FROM deliveries WHERE sent_at < ?",
-                       ((now - timedelta(days=30)).isoformat(),))
+        ledger.execute(
+            "CREATE TABLE IF NOT EXISTS companion_deliveries "
+            "(notice_key TEXT NOT NULL, chat_id TEXT NOT NULL, "
+            "sent_at TEXT NOT NULL, PRIMARY KEY(notice_key, chat_id))"
+        )
+        cutoff=(now-timedelta(days=30)).isoformat()
+        ledger.execute("DELETE FROM deliveries WHERE sent_at < ?",(cutoff,))
+        ledger.execute("DELETE FROM companion_deliveries WHERE sent_at < ?",(cutoff,))
         delivered = 0
+        watchers = (SubscriptionStore(subscriber_db)
+                    if Path(subscriber_db).is_file() else None)
         for key, message in notifications:
-            if ledger.execute("SELECT 1 FROM deliveries WHERE notice_key=?", (key,)).fetchone():
-                continue
-            if send_telegram(token, chat_id, message):
-                ledger.execute("INSERT OR IGNORE INTO deliveries VALUES (?, ?)",
-                               (key, now.isoformat()))
+            index_code=key.split(":",2)[1]
+            # Keep the original admin's one-way notifications exactly once.
+            admin_done=ledger.execute(
+                "SELECT 1 FROM deliveries WHERE notice_key=?",(key,)
+            ).fetchone()
+            if not admin_done and send_telegram(token, chat_id, message):
+                ledger.execute(
+                    "INSERT OR IGNORE INTO deliveries VALUES (?, ?)",
+                    (key,now.isoformat())
+                )
                 ledger.commit()
                 delivered += 1
+            # Other users receive nothing unless THEY explicitly sent /watch
+            # from their own direct private Telegram chat. Every recipient has
+            # its own dedupe key; no cross-chat message routing.
+            if watchers is None:
+                continue
+            for watcher_id in watchers.list_watchers(index_code):
+                if watcher_id==chat_id:
+                    continue
+                exists=ledger.execute(
+                    "SELECT 1 FROM companion_deliveries "
+                    "WHERE notice_key=? AND chat_id=?",
+                    (key,watcher_id)
+                ).fetchone()
+                if exists:
+                    continue
+                try:
+                    sent=send_telegram(token,watcher_id,message)
+                except HTTPError as exc:
+                    if exc.code in (400,403):
+                        # Blocked bot or invalid chat: stop future pushes.
+                        watchers.disable(watcher_id)
+                    # Transient network/429 errors retry on a later timer run.
+                    continue
+                except (OSError,ValueError,TimeoutError):
+                    continue
+                if sent:
+                    ledger.execute(
+                        "INSERT OR IGNORE INTO companion_deliveries VALUES (?,?,?)",
+                        (key,watcher_id,now.isoformat())
+                    )
+                    ledger.commit()
+                    delivered += 1
     return f"Đã gửi {delivered} thông báo Telegram."
 
 

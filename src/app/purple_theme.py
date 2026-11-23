@@ -426,7 +426,7 @@ PAGE_INFO = {
     "market": ("DỮ LIỆU THEO PHÚT", "Diễn biến giao dịch", "Quan sát chỉ số, độ rộng, Net Breadth và số mã tăng – giảm theo thời gian. Di chuột để tra cứu và phát lại đồ thị."),
     "indicators": ("PHÂN TÍCH TÀI CHÍNH", "Các chỉ báo độ rộng", "Breadth Ratio, Net Breadth, đường A/D tích lũy và thay đổi giá trị giao dịch; chỉ so sánh phiên đáp ứng độ phủ."),
     "history": ("DỮ LIỆU NHIỀU PHIÊN", "Lịch sử và phân kỳ", "So sánh điểm chỉ số với độ rộng tại quan sát cuối của từng phiên. Cảnh báo khi chưa đủ số phiên đạt độ phủ."),
-    "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Danh sách cổ phiếu", "Tra cứu các mã có dữ liệu WebSocket, lọc theo rổ đã lưu, sắp xếp và tải bảng CSV."),
+    "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Tra cứu và phân tích cổ phiếu", "Tìm mã đã ghi qua NEO, xem giá, thanh khoản, khối ngoại, diễn biến trong phiên và đối chiếu với VNINDEX/VN30."),
     "news": ("TIN TỨC VÀ BỐI CẢNH", "Market News Context", "Tin RSS từ các nhà xuất bản, hiển thị theo thời gian công bố và dẫn nguồn gốc; không kết luận quan hệ nhân quả."),
     "participation": ("PHÂN TÍCH LỊCH SỬ", "MA Participation", "Tỷ lệ cổ phiếu trên MA20/50/200 và phân ngành chỉ khi có đủ dữ liệu đóng cửa lịch sử thực."),
     "investigation": ("TRUY XUẤT SỰ KIỆN", "Breadth Investigation", "Chọn một đợt lệch pha, xem bằng chứng từ dữ liệu đã lưu và hậu kiểm sau sự kiện."),
@@ -435,7 +435,7 @@ PAGE_INFO = {
     "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Tải báo cáo tổng hợp hoặc từng phần, sử dụng đúng dữ liệu ngày/chỉ số đang được chọn."),
     "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
     "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
-    "telegram": ("TRỢ LÝ VN-BREADTH", "VN-Breadth Telegram Assistant", "Tra cứu độ rộng, so sánh chỉ số, nhật ký lệch pha, tin RSS và kiểm tra dữ liệu từ Telegram với nguồn minh bạch."),
+    "telegram": ("TRỢ LÝ CANH THỊ TRƯỜNG", "VN-Breadth Market Companion", "Đăng ký cảnh báo theo chỉ số, hiểu lý do lệch pha, nhận bản tin ngắn và mở website để kiểm chứng chuyên sâu."),
 }
 
 
