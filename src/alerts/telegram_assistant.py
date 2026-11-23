@@ -1,0 +1,419 @@
+"""Private, interactive VN-Breadth Telegram assistant.
+
+Run with: python -m src.alerts.telegram_assistant (via optional systemd service).
+
+Read-only market queries and bounded public RSS headlines. Uses Telegram long
+polling (outbound HTTPS only), a separate tiny SQLite offset store and the
+same analytical functions as the website. The existing scheduled one-way
+Telegram notifier is entirely independent and remains enabled if configured.
+
+No token, chat ID, message text or Telegram URL is written to service logs.
+Never send trades, claim live connectivity, infer causality or invent prices.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import signal
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from src.alerts.telegram_notifier import send_telegram
+from src.analytics.ws_breadth_analysis import ad_difference, finite
+from src.analytics.ws_deep_analysis import STATE_NAMES, timeline_segments, DIVERGENT
+from src.analytics.ws_product_features import market_health, market_minutes
+from src.news.rss_context import fetch_headlines
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DB = ROOT / "data" / "vn_breadth.db"
+STATE_DB = ROOT / "data" / "telegram_assistant_state.db"
+TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+LOG = logging.getLogger("vnbreadth_telegram_assistant")
+TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]{12,}\Z")
+CHAT_RE = re.compile(r"-?\d{4,20}\Z")
+COMMANDS = (
+    ("start", "Giới thiệu và cách sử dụng"),
+    ("help", "Danh sách lệnh"),
+    ("market", "Tóm tắt VNINDEX và VN30"),
+    ("breadth", "Độ rộng thị trường và trạng thái"),
+    ("alerts", "Các đợt lệch pha đã ghi nhận"),
+    ("news", "Tiêu đề và nguồn tin RSS gần đây"),
+)
+INDICES = ("VNINDEX", "VN30")
+
+
+def telegram_api(token, method, payload, *, timeout=36, opener=urlopen):
+    """POST JSON to a fixed Telegram Bot API method, without URL logging."""
+    if not TOKEN_RE.fullmatch(token or ""):
+        raise ValueError("Telegram token không hợp lệ")
+    if method not in ("getUpdates", "setMyCommands"):
+        raise ValueError("Unsupported Telegram method")
+    request = Request(
+        f"https://api.telegram.org/bot{token}/{method}",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with opener(request, timeout=timeout) as response:
+        body = response.read(256_001)
+    if len(body) > 256_000:
+        raise ValueError("Telegram response too large")
+    result = json.loads(body)
+    if result.get("ok") is not True:
+        # Avoid including raw API descriptions which might leak URL/token.
+        raise RuntimeError("Telegram API response not OK")
+    return result.get("result")
+
+
+def read_index_rows(index_code, now=None, *, db_path=DATA_DB):
+    """Latest stored session not after now, index code strictly allowlisted."""
+    if index_code not in INDICES:
+        raise ValueError("Invalid index")
+    now = (now or datetime.now(TZ)).astimezone(TZ)
+    if not Path(db_path).is_file():
+        return None, [], 0
+    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True,
+                                 timeout=5)) as con:
+        con.row_factory = sqlite3.Row
+        last_date = con.execute(
+            "SELECT MAX(trading_date) FROM ws_index_snapshots "
+            "WHERE index_code=? AND trading_date<=?",
+            (index_code, now.date().isoformat()),
+        ).fetchone()[0]
+        if not last_date:
+            return None, [], 0
+        rows = [dict(r) for r in con.execute(
+            """SELECT trading_date,index_code,minute_bucket,source_ts,received_at,
+                      index_value,index_percent_change,advances,declines,no_change
+               FROM ws_index_snapshots
+               WHERE trading_date=? AND index_code=?
+               ORDER BY minute_bucket,source_ts,received_at""",
+            (last_date, index_code),
+        )]
+    # Align exactly with web/PDF source-minute treatment.
+    result = market_minutes(rows)
+    return last_date, result, len(rows)
+
+
+def _number(value, digits=2, *, signed=False):
+    v = finite(value)
+    if v is None:
+        return "N/A"
+    return f"{v:+,.{digits}f}" if signed else f"{v:,.{digits}f}"
+
+
+def _integer(value):
+    val = finite(value)
+    return str(int(val)) if val is not None and val >= 0 and val.is_integer() else "N/A"
+
+
+def _source_line(date, point, rows, raw_count, now):
+    if not point:
+        return "Chưa có mốc quan sát hợp lệ."
+    stamp = datetime.fromisoformat(str(point["minute_bucket"])).astimezone(TZ)
+    stale = " (phiên trước)" if stamp.date() < now.date() else ""
+    return (f"Nguồn: {stamp:%d/%m/%Y %H:%M}{stale} · "
+            f"{len(rows)} phút hợp lệ / {raw_count} bản ghi lưu")
+
+
+def _data_unavailable(code):
+    return f"{code}: Chưa có quan sát nguồn hợp lệ trong dữ liệu đã lưu."
+
+
+def market_message(reader, now):
+    parts = ["VN-Breadth | Tóm tắt thị trường từ dữ liệu đã lưu"]
+    for code in INDICES:
+        date, rows, raw_count = reader(code, now)
+        if not rows:
+            parts.append(_data_unavailable(code))
+            continue
+        row = rows[-1]
+        health = market_health(rows)
+        a = _integer(row.get("advances"))
+        d = _integer(row.get("declines"))
+        flat = _integer(row.get("no_change"))
+        parts.append(
+            f"{code}: {_number(row.get('index_value'))} điểm | "
+            f"{_number(row.get('index_percent_change'), signed=True)}%\n"
+            f"Mã tăng/giảm/đứng: {a}/{d}/{flat}\n"
+            f"Breadth: {_number(health['last_breadth'],1)}% | "
+            f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)}\n"
+            f"Trạng thái: {STATE_NAMES[health['last_state']]}\n"
+            + _source_line(date, row, rows, raw_count, now)
+        )
+    parts.append("Dữ liệu ghi nhận từ NEO, có thể trễ. Không phải bảng giá trực tiếp hay khuyến nghị đầu tư.")
+    return "\n\n".join(parts)
+
+
+def breadth_message(reader, now, code="VNINDEX"):
+    date, rows, raw_count = reader(code, now)
+    if not rows:
+        return _data_unavailable(code)
+    row = rows[-1]
+    health = market_health(rows)
+    return (
+        f"VN-Breadth | {code} · Độ rộng thị trường\n"
+        f"Trạng thái mốc cuối: {STATE_NAMES[health['last_state']]}\n"
+        f"Breadth Ratio: {_number(health['last_breadth'],1)}%\n"
+        f"A−D: {_number(ad_difference(row.get('advances'),row.get('declines')),0,signed=True)} mã\n"
+        f"Trung bình Breadth trong các mốc có dữ liệu: "
+        f"{_number(health['mean_breadth'],1)}%\n"
+        f"Mốc Breadth >50%: {health['above_half']}/{health['valid_breadth_minutes']}\n"
+        f"Mốc lệch pha: {health['divergent_minutes']}/{health['eligible_minutes']}\n"
+        f"{_source_line(date,row,rows,raw_count,now)}\n"
+        "Số mốc không phải số phút liên tục; đây là thống kê mô tả, không dự báo."
+    )
+
+
+def alerts_message(reader, now, code="VNINDEX"):
+    date, rows, raw_count = reader(code, now)
+    if not rows:
+        return _data_unavailable(code)
+    episodes = [e for e in timeline_segments(rows)
+                if e["state"] in DIVERGENT and e["points"] >= 2]
+    header = f"VN-Breadth | {code} · Nhật ký lệch pha ({date})\n"
+    if not episodes:
+        details = "Không tìm thấy đợt lệch pha từ 2 mốc liên tiếp trong mẫu đã lưu."
+    else:
+        parts = []
+        for e in episodes[-5:][::-1]:
+            parts.append(
+                f"• {e['start_dt']:%H:%M}–{e['end_dt']:%H:%M}: "
+                f"{e['label']} · {e['points']} mốc · "
+                f"độ trải {e['span_minutes']:g} phút"
+            )
+        details = f"Tổng {len(episodes)} đợt đạt điều kiện quan sát.\n" + "\n".join(parts)
+    return (
+        header + details + "\n"
+        + _source_line(date, rows[-1], rows, raw_count, now) + "\n"
+        "Nhật ký tín hiệu, không phải lịch sử thông báo đã gửi. "
+        "Độ trải giữa hai mốc không chứng minh tín hiệu kéo dài liên tục."
+    )
+
+
+class NewsCache:
+    """Limit external RSS fetches to at most once every 15 minutes per process."""
+    def __init__(self, fetcher=fetch_headlines, ttl_seconds=900, clock=time.monotonic):
+        self.fetcher = fetcher
+        self.ttl = ttl_seconds
+        self.clock = clock
+        self._expires = 0.0
+        self._value = ([], [])
+
+    def get(self):
+        instant = self.clock()
+        if instant >= self._expires:
+            value = self.fetcher()
+            self._value = value
+            self._expires = instant + self.ttl
+        return self._value
+
+
+def news_message(cache, term=""):
+    items, errors = cache.get()
+    needle = term.strip().casefold()
+    filtered = [a for a in items if not needle or needle in a["title"].casefold()]
+    parts = ["VN-Breadth | Tin tức từ RSS (không phải tín hiệu giao dịch)"]
+    if not filtered:
+        parts.append("Chưa có tiêu đề khớp từ những nguồn RSS hiện truy cập được.")
+    else:
+        for item in filtered[:5]:
+            t = item["published_at"].astimezone(TZ)
+            parts.append(f"• {item['title'][:180]}\n"
+                         f"{item['source']} · {t:%d/%m %H:%M}\n{item['url']}")
+    if errors:
+        parts.append("Một số nguồn chưa phản hồi; kết quả có thể chưa đầy đủ.")
+    parts.append("Chỉ dẫn tới bài gốc. Thời gian do nhà cung cấp RSS công bố; "
+                 "tin gần tín hiệu không chứng minh nguyên nhân biến động.")
+    return "\n\n".join(parts)
+
+
+HELP = (
+    "VN-Breadth Assistant · Lệnh hỗ trợ:\n"
+    "/market — VNINDEX và VN30 tại mốc nguồn được lưu gần nhất\n"
+    "/breadth [VNINDEX|VN30] — phân tích độ rộng và số mốc\n"
+    "/alerts [VNINDEX|VN30] — các đợt lệch pha trong phiên lưu gần nhất\n"
+    "/news [từ khóa] — tối đa 5 tiêu đề RSS có nguồn và link\n"
+    "/help — danh sách lệnh\n\n"
+    "Bot chỉ dùng dữ liệu lưu trữ, không dự báo hoặc đặt lệnh giao dịch."
+)
+
+
+def command_response(text, reader, cache, now):
+    """Validate fixed commands; never build SQL or HTTP requests from user input."""
+    text = (text or "").strip()[:100]
+    match = re.fullmatch(r"/([a-z_]+)(?:@[A-Za-z0-9_]+)?(?:\s+(.+))?",
+                         text, re.IGNORECASE | re.DOTALL)
+    if not match:
+        return "Mình chỉ nhận các lệnh bắt đầu bằng /. Gửi /help để xem hướng dẫn."
+    command, args = match.group(1).lower(), (match.group(2) or "").strip()
+    if command in ("help", "start"):
+        return HELP
+    if command == "market":
+        return HELP if args else market_message(reader, now)
+    if command in ("breadth", "alerts"):
+        code = args.upper() if args else "VNINDEX"
+        if code not in INDICES:
+            return f"Cú pháp: /{command} VNINDEX hoặc /{command} VN30"
+        return (breadth_message(reader, now, code)
+                if command == "breadth" else alerts_message(reader, now, code))
+    if command == "news":
+        if len(args) > 40:
+            return "Từ khóa quá dài (tối đa 40 ký tự). Ví dụ: /news ngân hàng"
+        return news_message(cache, args)
+    return "Không có lệnh này. Gửi /help để xem các lệnh đang hỗ trợ."
+
+
+def authorized_message(update, allowed_chat_id):
+    """Only a private message FROM the authorized account is eligible."""
+    msg = update.get("message")
+    if not isinstance(msg, dict):
+        return None
+    chat, sender = msg.get("chat") or {}, msg.get("from") or {}
+    if (chat.get("type") != "private"
+            or str(chat.get("id")) != allowed_chat_id
+            or str(sender.get("id")) != allowed_chat_id):
+        return None
+    content = msg.get("text")
+    return content if isinstance(content, str) else None
+
+
+class OffsetStore:
+    """Durable SQLite cursor, separate from market storage and alert ledger."""
+    def __init__(self, path=STATE_DB):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.connection = sqlite3.connect(path, timeout=8)
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS bot_cursor "
+            "(id INTEGER PRIMARY KEY CHECK (id=1), last_update_id INTEGER NOT NULL)"
+        )
+        self.connection.commit()
+
+    def get(self):
+        row = self.connection.execute(
+            "SELECT last_update_id FROM bot_cursor WHERE id=1"
+        ).fetchone()
+        return int(row[0]) if row else -1
+
+    def save(self, update_id):
+        self.connection.execute(
+            "INSERT INTO bot_cursor(id,last_update_id) VALUES(1,?) "
+            "ON CONFLICT(id) DO UPDATE SET last_update_id="
+            "MAX(last_update_id,excluded.last_update_id)",
+            (int(update_id),),
+        )
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
+
+
+def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
+                   cache, now=None, first_started_at=None):
+    """Acknowledge each processed update; send only to the allowed private user."""
+    now = (now or datetime.now(TZ)).astimezone(TZ)
+    count = 0
+    for update in sorted(updates, key=lambda u: u.get("update_id", -1)):
+        update_id = update.get("update_id")
+        if type(update_id) is not int or update_id <= cursor.get():
+            continue
+        msg = update.get("message") or {}
+        # Fresh deployments drop old /start and /hello messages rather than
+        # replaying a long backlog. On restart cursor prevents duplicate replies.
+        is_old = (first_started_at is not None
+                  and isinstance(msg.get("date"), int)
+                  and msg["date"] < first_started_at - 120)
+        command = None if is_old else authorized_message(update, allowed_chat_id)
+        if command is not None:
+            response = command_response(command, reader, cache, now)
+            if not send(response):
+                # Keep cursor unchanged so a failed send can be retried.
+                break
+            count += 1
+        cursor.save(update_id)
+    return count
+
+
+def poll_forever(*, source_db=DATA_DB, state_db=STATE_DB, stop=None):
+    """Only an explicitly enabled systemd service should invoke this loop."""
+    token = os.environ.get("VNBREADTH_TELEGRAM_TOKEN", "")
+    chat_id = os.environ.get("VNBREADTH_TELEGRAM_CHAT_ID", "")
+    if not TOKEN_RE.fullmatch(token) or not CHAT_RE.fullmatch(chat_id):
+        raise ValueError("Cần cấu hình token/chat ID hợp lệ trong VPS.")
+    stop = stop or threading.Event()
+    cache = NewsCache()
+    started_at = int(time.time())
+    store = OffsetStore(state_db)
+    initial = store.get() < 0
+
+    def reader(code, now):
+        return read_index_rows(code, now, db_path=source_db)
+
+    def send(message):
+        return send_telegram(token, chat_id, message)
+
+    try:
+        try:
+            telegram_api(
+                token, "setMyCommands",
+                {"commands": [
+                    {"command": c, "description": description}
+                    for c, description in COMMANDS
+                ], "scope": {"type": "all_private_chats"}}, timeout=12
+            )
+        except Exception as exc:
+            LOG.warning("Không đăng ký được menu lệnh: %s", type(exc).__name__)
+        LOG.info("Đã khởi động Telegram assistant; chỉ cho phép private chat.")
+        while not stop.is_set():
+            try:
+                updates = telegram_api(
+                    token, "getUpdates",
+                    {
+                        "offset": store.get() + 1,
+                        "limit": 20,
+                        "timeout": 25,
+                        "allowed_updates": ["message"],
+                    },
+                    timeout=35,
+                )
+                if not isinstance(updates, list):
+                    raise ValueError("Invalid Telegram getUpdates response")
+                processed = handle_updates(
+                    updates, cursor=store, allowed_chat_id=chat_id,
+                    send=send, reader=reader, cache=cache,
+                    first_started_at=started_at if initial else None,
+                )
+                # Never log message text, chat ID or credentials.
+                if processed:
+                    LOG.info("Đã trả lời %d lệnh hợp lệ.", processed)
+                initial = False
+            except Exception as exc:
+                LOG.warning("Telegram polling tạm lỗi: %s", type(exc).__name__)
+                stop.wait(5)
+    finally:
+        store.close()
+        LOG.info("Telegram assistant đã dừng.")
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    try:
+        poll_forever(stop=stop)
+    except Exception as exc:
+        LOG.error("Không thể khởi động Telegram assistant: %s", type(exc).__name__)
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
