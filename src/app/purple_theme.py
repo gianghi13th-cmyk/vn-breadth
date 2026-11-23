@@ -356,6 +356,8 @@ PAGES = (
     ("indicators", "Chỉ báo"),
     ("history", "Lịch sử"),
     ("stocks", "Cổ phiếu"),
+    ("comparison", "So sánh"),
+    ("events", "Kiểm chứng"),
     ("reports", "Báo cáo PDF"),
     ("quality", "Chất lượng"),
     ("support", "Hỗ trợ"),
@@ -367,6 +369,8 @@ PAGE_INFO = {
     "indicators": ("PHÂN TÍCH TÀI CHÍNH", "Các chỉ báo độ rộng", "Breadth Ratio, Net Breadth, đường A/D tích lũy và thay đổi giá trị giao dịch; chỉ so sánh phiên đáp ứng độ phủ."),
     "history": ("DỮ LIỆU NHIỀU PHIÊN", "Lịch sử và phân kỳ", "So sánh điểm chỉ số với độ rộng tại quan sát cuối của từng phiên. Cảnh báo khi chưa đủ số phiên đạt độ phủ."),
     "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Danh sách cổ phiếu", "Tra cứu các mã có dữ liệu WebSocket, lọc theo rổ đã lưu, sắp xếp và tải bảng CSV."),
+    "comparison": ("SO SÁNH HAI RỔ", "VNINDEX × VN30", "Đặt hai chỉ số trên cùng những mốc nguồn và khung giờ, đối chiếu % biến động, Breadth Ratio và mức chênh lệch độ rộng."),
+    "events": ("KIỂM CHỨNG SỰ KIỆN", "Nhật ký tín hiệu & hậu kiểm", "Theo dõi các đợt lệch pha và phản ứng điểm chỉ số ở những mốc sau, chỉ trên dữ liệu quan sát thật và không tuyên bố khả năng dự báo."),
     "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Tải báo cáo tổng hợp hoặc từng phần, sử dụng đúng dữ liệu ngày/chỉ số đang được chọn."),
     "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
     "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
@@ -385,6 +389,8 @@ ICON_PATHS = {
     "reports": '<path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 12h8M9 16h8"/>',
     "quality": '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     "support": '<path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="2" y="13" width="4" height="7" rx="2"/><rect x="18" y="13" width="4" height="7" rx="2"/><path d="M20 20c0 2-3 2-5 2h-2"/>',
+    "comparison": '<path d="M3 6h18M3 18h18"/><path d="m8 3-4 3 4 3"/><path d="m16 15 4 3-4 3"/><circle cx="12" cy="12" r="2"/>',
+    "events": '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4M17 2v4M3 9h18"/><path d="m8 15 3 3 5-5"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     "moon": '<path d="M20 15.2A8.2 8.2 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/>',
     "arrow": '<path d="M5 12h14m-6-6 6 6-6 6"/>',
@@ -397,6 +403,7 @@ PAGE_ICONS = {
     "home": "home", "overview": "overview", "market": "market",
     "indicators": "indicators", "history": "history", "stocks": "stocks",
     "reports": "reports", "quality": "quality", "support": "support",
+    "comparison": "comparison", "events": "events",
 }
 
 
@@ -522,6 +529,9 @@ def page_url(page: str, theme: str) -> str:
 ENHANCED_CSS = r"""
 <style>
 /* Purposeful animation: moving ambient light, chart draw and restrained lift. */
+.vb-feature-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:920px){ .vb-feature-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:550px){ .vb-feature-grid {grid-template-columns:1fr;} }
 .stApp {
     background-image:
       radial-gradient(circle at 10% 5%, rgba(119,57,156,.085), transparent 38%),
@@ -838,6 +848,8 @@ def render_feature_cards(mode: str = "light"):
         ("market", "DIỄN BIẾN THEO PHÚT", "Biểu đồ tương tác, phát lại và tra cứu dữ liệu."),
         ("indicators", "CHỈ BÁO TÀI CHÍNH", "Net Breadth, A/D Line và thay đổi thanh khoản."),
         ("stocks", "DANH SÁCH CỔ PHIẾU", "Rổ VNINDEX/VN30, bảng lọc và xuất CSV."),
+        ("comparison", "SO SÁNH HAI CHỈ SỐ", "Ghép cùng mốc thời gian, so sánh VNINDEX và VN30."),
+        ("events", "NHẬT KÝ KIỂM CHỨNG", "Lịch sử lệch pha và đối chiếu quan sát sau tín hiệu."),
     ]
     cards = "".join(
         f"""
