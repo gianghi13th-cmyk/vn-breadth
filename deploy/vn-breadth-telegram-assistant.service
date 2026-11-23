@@ -1,0 +1,20 @@
+[Unit]
+Description=VN-Breadth private interactive Telegram assistant (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/neo-api-project
+EnvironmentFile=/etc/vn-breadth/telegram.env
+ExecStart=/root/neo-api-project/.venv/bin/python -m src.alerts.telegram_assistant
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
