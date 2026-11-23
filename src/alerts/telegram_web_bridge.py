@@ -134,7 +134,7 @@ def public_dashboard_link(raw_url, page="overview", *,
         if trading_date is not None:
             if not isinstance(trading_date,str):
                 return None
-            if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}",trading_date):
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",trading_date):
                 return None
             if date.fromisoformat(trading_date).isoformat()!=trading_date:
                 return None
