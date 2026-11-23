@@ -49,6 +49,8 @@ Các hàm phân tích có xử lý mẫu số 0, dữ liệu thiếu và giá tr
 
 Bộ xuất `src/reports/premium_report.py` dùng chung các hàm thuần `src/analytics/ws_deep_analysis.py` với website. Ứng dụng lấy dữ liệu hai chỉ số tại **cùng ngày** và sự kiện của **tối đa 10 ngày được lưu, không vượt quá ngày đã chọn**; cả hai truy vấn SQLite chỉ đọc. Nếu thiếu VN30 hoặc mốc hậu kiểm, PDF nêu rõ thiếu dữ liệu và không tạo số liệu giả. Timeline chỉ nói về mốc quan sát, hậu kiểm là mô tả chứ không phải năng lực dự báo. Bảng giới hạn số dòng để tránh trang gần trống; cảnh báo và phần nội dung của nó được giữ cùng trang.
 
+**Đối soát snapshot trong PDF:** NEO có thể lưu các bản ghi lặp trạng thái trong giờ nghỉ trưa. Báo cáo phân biệt **bản ghi đã lưu** và **phút nguồn duy nhất trong khung quan sát (08:55–11:30, 13:00–15:10, giờ Việt Nam)**; chỉ mẫu trong khung được dùng cho biểu đồ/thống kê nội phiên. Phần kiểm toán và chất lượng dữ liệu công bố cả số bị loại (ngoài khung hoặc trùng phút) thay vì coi đó là số phút mất bản tin. A/D Line luôn ghi rõ giá trị lũy kế và cách đặt gốc khi có dữ liệu. Đây là khung quan sát kỹ thuật, không phải xác nhận giờ khớp lệnh hoặc dữ liệu đóng cửa chính thức.
+
 Kiểm thử gồm `tests/test_premium_report.py`, có trường hợp mẫu lớn với 369 mã và bản tin ghép cặp của VNINDEX/VN30. Để đối chiếu giao diện thực tế, mở PDF vừa xuất trên VPS và rà lại bố cục các trang, đặc biệt khi báo cáo thiếu số liệu.
 
 ## Điều hướng gọn: 6 nhóm chính
