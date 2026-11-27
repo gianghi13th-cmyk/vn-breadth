@@ -45,7 +45,7 @@ class TelegramDivergenceCopyTests(TestCase):
         self.assertIn("Số mã tăng/giảm: 43/57", message)
         self.assertIn("A−D: -14", message)
         self.assertIn("43,0%", message)
-        self.assertNotIn("44,0%", message)  # 44% belongs to start, not end.
+        self.assertIn("44,0%", message)  # Explicitly labeled at episode start.
         self.assertIn("ĐÃ GHI NHẬN", message)
         self.assertIn("không xác nhận", message)
         self.assertIn("/chart VNINDEX", message)
@@ -68,7 +68,7 @@ class TelegramDivergenceCopyTests(TestCase):
             notices = eligible_notifications(points, "VN30", now)
         self.assertEqual(len(notices), 1)
         message = notices[0][1]
-        self.assertIn("Chỉ số giảm so với tham chiếu", message)
+        self.assertIn("chỉ số GIẢM so với tham chiếu", message)
         self.assertIn("Số mã tăng/giảm: 65/35", message)
         self.assertIn("65,0%", message)
         self.assertIn("/chart VN30", message)
@@ -85,7 +85,7 @@ class TelegramDivergenceCopyTests(TestCase):
         event = investigate_events(points)[0]
         latest = datetime.fromisoformat(points[-1]["minute_bucket"])
         message = build_alert_message("VNINDEX", event, latest)
-        self.assertIn("BẰNG CHỨNG Ở ĐẦU ĐỢT 10:31", message)
+        self.assertIn("ở đầu đợt: -12 mã", message)
         self.assertIn("-12 mã", message)
         self.assertIn("44,0%", message)
         self.assertNotIn("Bot kiểm tra lúc", message)
