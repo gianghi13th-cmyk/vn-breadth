@@ -433,7 +433,7 @@ PAGE_INFO = {
     "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Lưu bản tin nhanh, báo cáo chuyên sâu hoặc phân tích một mã cổ phiếu dựa trên cùng dữ liệu và quy tắc tính như website."),
     "quality": ("KIỂM CHỨNG DỮ LIỆU", "Chất lượng thu thập", "Kiểm tra số ngày được lưu, mốc đầu/cuối và độ phủ thời gian. Độ phủ là đánh giá sơ bộ, không phải cam kết hoàn chỉnh."),
     "support": ("KẾT NỐI", "Liên hệ hỗ trợ", "Thông tin liên hệ của người phụ trách dự án VN-Breadth."),
-    "telegram": ("TRỢ LÝ CANH THỊ TRƯỜNG", "VN-Breadth Market Companion", "Đăng ký cảnh báo theo chỉ số, hiểu lý do lệch pha, nhận bản tin ngắn và mở website để kiểm chứng chuyên sâu."),
+    "telegram": ("TRỢ LÝ CANH THỊ TRƯỜNG", "VN-Breadth Market Companion", "Đăng ký cảnh báo VNINDEX/VN30, xem bản tin, biểu đồ và tra cứu mã ngay trong Telegram. Website là kênh nghiên cứu riêng."),
 }
 
 
