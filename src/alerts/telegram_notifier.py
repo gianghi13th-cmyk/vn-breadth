@@ -30,47 +30,83 @@ LEDGER_DB = ROOT / "data" / "telegram_alerts.db"
 
 
 def build_alert_message(index_code, event, latest_source):
-    """Evidence-backed alert + one useful next action, not a trading signal."""
+    """Explain an observed divergence, its limits, and a useful next step.
+
+    Caller already enforces the event condition, freshness, consent and
+    de-duplication. The alert itself never claims continuous realtime
+    coverage or a buy/sell recommendation.
+    """
     started=event["start"]
+    ended=event.get("end") or latest_source
     begin=started.strftime("%d/%m/%Y %H:%M")
     breadth=event.get("breadth_start")
     ratio=(f"{breadth:.1f}".replace(".",",")+"%"
-           if breadth is not None else "chưa rõ")
+           if breadth is not None else "chưa đủ dữ liệu")
     ad=event.get("ad_start")
-    ad_text=f"{ad:+.0f} mã" if ad is not None else "chưa rõ"
-    reading=(
-        "Chỉ số đang tăng so tham chiếu nhưng số mã giảm nhiều hơn mã tăng: "
-        "sắc xanh của chỉ số chưa được số đông cổ phiếu ủng hộ."
-        if event.get("state")=="up_divergent" else
-        "Chỉ số đang giảm so tham chiếu nhưng số mã tăng nhiều hơn mã giảm: "
-        "độ rộng và điểm chỉ số chưa cùng chiều."
+    ad_text=f"{ad:+.0f} mã" if ad is not None else "chưa đủ dữ liệu"
+    count=event["source_points"]
+    up=event.get("state")=="up_divergent"
+    direction=(
+        "Ở các mốc đã lưu, chỉ số TĂNG so với tham chiếu nhưng "
+        "số mã GIẢM nhiều hơn số mã tăng."
+        if up else
+        "Ở các mốc đã lưu, chỉ số GIẢM so với tham chiếu nhưng "
+        "số mã TĂNG nhiều hơn số mã giảm."
+    )
+    meaning=(
+        "Nếu chỉ nhìn chỉ số xanh, bạn có thể tưởng phần lớn cổ phiếu "
+        "cũng tăng. Nhưng ở những mốc này, sắc xanh chưa được số đông "
+        "cổ phiếu ủng hộ. Đây là dấu hiệu đà tăng chưa lan tỏa rộng "
+        "theo cách đếm số mã."
+        if up else
+        "Nếu chỉ nhìn chỉ số đỏ, bạn có thể nghĩ đa số cổ phiếu "
+        "đều giảm. Nhưng ở những mốc này, số mã tăng lại chiếm ưu thế. "
+        "Điểm chỉ số và diễn biến của số đông cổ phiếu chưa đồng chiều."
+    )
+    label=(
+        f"Mốc đầu: {started:%H:%M}; mốc cuối của đợt: {ended:%H:%M}."
+    )
+    source_status=(
+        f"Mốc nguồn mới nhất hệ thống nhận lúc {latest_source:%H:%M}. "
+        "Đợt này chạm tới bản tin cuối đang có, nhưng KHÔNG xác nhận "
+        "tín hiệu vẫn đang diễn ra khi bạn đọc."
+        if ended==latest_source else
+        f"Mốc nguồn mới nhất lúc {latest_source:%H:%M}; đợt cảnh báo "
+        "đã được ghi nhận ở các bản tin trước đó."
     )
     destination=public_dashboard_link(
         os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
         "events",trading_date=started.date().isoformat(),index_code=index_code,
     )
     link=(
-        "\n🌐 Kiểm chứng biểu đồ và mốc nguồn: "+destination
+        "\n🌐 Mở đúng ngày và chỉ số trên website: "+destination
         if destination else
-        "\n🌐 Muốn xem biểu đồ chi tiết: /open "+index_code+
-        " (chỉ mở trực tiếp khi website có HTTPS công khai)."
+        f"\n🌐 /open {index_code} — mở phân tích trên web khi có "
+        "địa chỉ HTTPS công khai."
     )
     return (
-        f"🔔 VN-Breadth | Cảnh báo lệch pha {index_code}\n"
-        f"Phát hiện từ {begin} (giờ Việt Nam).\n\n"
-        "ĐIỀU ĐÁNG CHÚ Ý\n"+reading+"\n\n"
-        "DỮ LIỆU KHI BẮT ĐẦU ĐỢT\n"
-        f"Chênh lệch số mã tăng–giảm (A−D): {ad_text}.\n"
-        f"Tỷ lệ mã tăng (không tính đứng giá): {ratio}.\n"
-        f"Số mốc nguồn thuộc đợt: {event['source_points']}. "
-        f"Mốc nguồn gần nhất: {latest_source:%H:%M}.\n\n"
-        "TẠI SAO CẦN CHÚ Ý?\n"
-        "Điểm chỉ số không phải lúc nào cũng cho biết phần lớn cổ phiếu "
-        "đang tăng hay giảm. Nhưng đây chỉ là mô tả hai chiều dữ liệu, "
-        "không dự báo đảo chiều. Các mốc không chứng minh tín hiệu liên tục.\n\n"
-        f"❓ Giải thích kỹ và giới hạn: /why {index_code}"
-        +link+"\n"
-        "Không phải khuyến nghị mua/bán."
+        f"🔔 VN-Breadth | CẢNH BÁO LỆCH PHA {index_code}\n"
+        f"📅 {begin} (giờ Việt Nam)\n\n"
+        "📍 ĐIỀU GÌ VỪA ĐƯỢC GHI NHẬN?\n"
+        +direction+"\n\n"
+        "📊 SỐ LIỆU CHỨNG MINH\n"
+        +f"• Chênh lệch mã tăng trừ mã giảm (A−D) ở đầu đợt: {ad_text}.\n"
+        +f"• Tỷ lệ mã tăng trong các mã tăng/giảm ở đầu đợt: {ratio}.\n"
+        +f"• Có {count} bản tin nguồn trong đợt. {label}\n"
+        +source_status+"\n\n"
+        "🎯 CẢNH BÁO GIÚP BẠN ĐIỀU GÌ?\n"
+        +meaning+"\n\n"
+        "🔎 NÊN KIỂM TRA TIẾP\n"
+        "• Xem biểu đồ để biết độ rộng có cải thiện hay yếu đi "
+        "ở các mốc nguồn tiếp theo.\n"
+        "• Kiểm tra nhật ký lệch pha và các khoảng bị thiếu dữ liệu "
+        "trước khi đánh giá cả phiên.\n"
+        +f"📋 /alerts {index_code} — xem các đợt đã lưu.\n"
+        +f"❓ /why {index_code} — giải thích đợt gần nhất."
+        +link+"\n\n"
+        "⚠️ Chỉ là dấu hiệu lệch chiều theo số mã, không chứng minh "
+        "tín hiệu liên tục, không đo đóng góp theo vốn hóa, không "
+        "dự báo đảo chiều và không phải khuyến nghị mua/bán."
     )
 
 

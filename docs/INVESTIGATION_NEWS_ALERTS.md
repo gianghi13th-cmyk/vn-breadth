@@ -583,3 +583,36 @@ command shares the session takeaway without duplicating the web
 dashboard. For validation use offline tests; DO NOT manually call
 the live notifier with credentials just to preview the message,
 because that could send actual messages to subscribers.
+
+## 15. Telegram divergence-alert wording (2026-11-27)
+
+The screenshot from 25 November 10:31–10:32 illustrates an automatic
+**intraday divergence alert**, distinct from the 15:15 daily recap.
+
+The alert now uses a consistent, readable progression:
+
+- **What happened**: the INDEX was up with more declining than advancing
+  stocks, or down with more advancing than declining stocks; this is
+  a breadth/price-direction discrepancy, **not** a stock BUY/SELL signal.
+- **Evidence**: date, start and last recorded event source stamps,
+  advancing-minus-declining count (A−D) and participation ratio at
+  the event's starting source minute, and the actual number of observed
+  source messages in the event. Do not claim those messages prove an
+  uninterrupted trend.
+- **Why it matters**: observing the index alone can hide whether a
+  movement is shared across the constituents. The alert helps a
+  recipient decide what to investigate, not what to buy or sell.
+- **What to inspect next**: later breadth points, the gap-aware chart,
+  the divergence journal (`/alerts CODE`), explanations (`/why CODE`),
+  and a scoped public HTTPS website link if configured; otherwise
+  `/open CODE` explicitly notes the HTTPS prerequisite.
+- **Freshness**: the event reached the latest stored source record when
+  sent, but this does NOT confirm it still holds at the time the
+  Telegram recipient reads the message.
+
+Only `build_alert_message()` text was revised. Event detection logic
+(`investigate_events` and minimum 2 source records), eligible freshness
+window, subscriptions, send-time cooldown and per-recipient delivery
+ledger have intentionally NOT changed. Existing alerts already sent
+will not be edited or resent. Verify output by running offline tests;
+do not invoke the live notifier to preview messages or expose secrets.
