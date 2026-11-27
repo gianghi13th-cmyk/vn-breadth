@@ -2,7 +2,7 @@
 avro>=1.11,<2
 websocket-client>=1.7,<2
 reportlab>=4,<5
-streamlit>=1.35
+streamlit>=1.37  # st.fragment (non-experimental) requires Streamlit 1.37+
 pandas>=2
 plotly>=5
 
