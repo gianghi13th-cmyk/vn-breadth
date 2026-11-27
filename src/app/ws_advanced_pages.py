@@ -21,6 +21,7 @@ from src.analytics.ws_deep_analysis import (
     stock_distribution, timeline_segments,
 )
 from src.analytics.ws_breadth_analysis import session_is_well_covered
+from src.analytics.ws_product_features import line_points
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_stock_insights import clean_stock_symbol
 from src.analytics.ws_foreign_source import foreign_source_consistency
@@ -77,7 +78,7 @@ def _fmt(x, digits=2, suffix=""):
         return "N/A"
 
 
-def render_market_insight(df, last):
+def render_market_insight(df, last, mode="light"):
     """Financially grounded, readable editorial analysis beside a state chart."""
     st.subheader("Phân tích diễn biến và sức khỏe thị trường")
     rows = df.to_dict("records")
@@ -123,7 +124,7 @@ def render_market_insight(df, last):
         textposition="outside",
         hovertemplate="%{x}: %{y} mốc ghi nhận<extra></extra>",
     ))
-    _layout(fig,"light",height=300,legend=False)
+    _layout(fig,mode,height=300,legend=False)
     fig.update_yaxes(title="Số mốc đã lưu",rangemode="tozero")
     fig.update_xaxes(title="",tickangle=-20)
     st.plotly_chart(fig,use_container_width=True)
@@ -171,14 +172,18 @@ def render_timeline(df, mode="light"):
     if not segments:
         st.info("Không có mốc nguồn hợp lệ để dựng timeline.")
         return
-    counted = sum(s["points"] for s in segments)
+    # The timeline contains unknown source points too. Do not count them as
+    # "Mốc phân loại được" (PDF and editorial analysis exclude unknowns).
+    counted = sum(s["points"] for s in segments if s["state"] != "unknown")
     mismatches = [s for s in segments if s["state"] in DIVERGENT]
     m1, m2, m3 = st.columns(3)
-    m1.metric("Số đợt lệch pha quan sát được", len(mismatches))
+    m1.metric("Cụm mốc lệch pha (kể cả mốc đơn)", len(mismatches))
     m2.metric("Mốc lệch pha", sum(s["points"] for s in mismatches))
     m3.metric("Mốc phân loại được", counted)
-    st.caption("Khoảng từ mốc đầu đến cuối chỉ là **độ trải thời gian giữa bản tin**, "
-               "không khẳng định tín hiệu tồn tại liên tục trong khoảng đó.")
+    st.caption("Cụm chỉ có 1 mốc là một quan sát lệch pha đơn lẻ, không tự "
+               "đủ điều kiện phát cảnh báo. Đợt cảnh báo trong nhận định điều hành "
+               "yêu cầu ít nhất 2 mốc liền nhau. Khoảng từ mốc đầu đến cuối "
+               "chỉ là độ trải giữa bản tin, không chứng minh tín hiệu liên tục.")
     fig = go.Figure()
     for state, label in STATE_NAMES.items():
         x = []
@@ -608,6 +613,9 @@ def render_comparison(query, chosen_date, mode="light"):
               _fmt(last["breadth_gap_pp"],2," điểm %"))
     q3.metric("Mốc cuối được đối chiếu",
               last["plot_time"].strftime("%H:%M"))
+    # Same source-minute gap rules as the market and PDF charts: missing
+    # observations and the lunch break must not be connected with a line.
+    paired_records = pairs.to_dict("records")
     for fields,title,unit in (
         (("vnindex_index_percent_change","vn30_index_percent_change"),
          "% thay đổi so tham chiếu", "%"),
@@ -618,7 +626,8 @@ def render_comparison(query, chosen_date, mode="light"):
         fig=go.Figure()
         for code,field,color in (("VNINDEX",fields[0],PURPLE),
                                  ("VN30",fields[1],ORANGE)):
-            fig.add_trace(go.Scatter(x=pairs["plot_time"],y=pairs[field],
+            xs,ys = line_points(paired_records,field,max_gap_minutes=5)
+            fig.add_trace(go.Scatter(x=xs,y=ys,connectgaps=False,
                 name=code,mode="lines+markers",
                 line={"color":color,"width":2.8},marker={"size":4},
                 hovertemplate="%{x|%H:%M} · %{y:.2f}"+unit+"<extra>"+code+"</extra>"))
@@ -673,14 +682,16 @@ def render_event_validation(query, df, chosen_index, chosen_date, mode="light"):
     evaluated=[x for x in reviewed if x["observed"]]
     followed=sum(x["Kết quả mô tả"]=="Đi theo chiều độ rộng" for x in evaluated)
     m1,m2,m3,m4=st.columns(4)
-    m1.metric("Đợt lệch pha",len(alerts))
+    m1.metric("Cụm mốc lệch pha (gồm cả mốc đơn)",len(alerts))
     m2.metric("Đợt có mốc hậu kiểm",len(evaluated))
     m3.metric("Đi cùng chiều độ rộng",followed)
     m4.metric("Thiếu mốc hậu kiểm",len(alerts)-len(evaluated))
     if not alerts:
         st.info("Không có đợt lệch pha trong những quan sát đã lưu thuộc phạm vi này.")
         return
-    st.caption("‘Đi cùng chiều độ rộng’ nghĩa là điểm chỉ số biến động từ mốc phát "
+    st.caption("Phạm vi này thống kê cả cụm chỉ có 1 mốc lệch pha; "
+               "không đồng nghĩa tất cả đã kích hoạt thông báo Telegram. "
+               "‘Đi cùng chiều độ rộng’ nghĩa là điểm chỉ số biến động từ mốc phát "
                "hiện theo chiều của A−D trong khoảng quan sát sau; không phải dự báo đúng.")
     table=pd.DataFrame([{k:v for k,v in item.items() if k!="observed"} for item in reviewed])
     st.dataframe(table,hide_index=True,width="stretch")
