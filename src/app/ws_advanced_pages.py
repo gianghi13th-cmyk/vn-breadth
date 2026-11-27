@@ -103,9 +103,11 @@ def render_market_insight(df, last):
     st.markdown("#### Diễn biến trong phiên: những gì dữ liệu thực sự cho thấy")
     st.write(story["session"])
     c1,c2,c3 = st.columns(3)
-    c1.metric("Mốc có lệch pha", f'{story["divergent_count"]}/{story["total"]}')
+    c1.metric("Mốc lệch pha / mốc phân loại được",
+              f'{story["divergent_count"]}/{story["classified_count"]}')
     c2.metric("Đợt lệch pha từ 2 bản tin", story["episode_count"])
     c3.metric("Khoảng thiếu trên 5 phút", story["gap_count"])
+    st.caption(story["coverage_note"])
     st.caption("Các con số đếm theo phút có bản tin, không tự coi dữ liệu bị thiếu "
                "là thị trường đứng yên.")
 

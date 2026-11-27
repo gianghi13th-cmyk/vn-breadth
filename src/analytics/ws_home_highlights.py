@@ -66,7 +66,9 @@ def home_takeaway(rows, index_code):
     episodes=story["episode_count"]
     observations=story["total"]
     observation_line=(
-        f"Trong {observations} phút có bản tin đã lưu: "
+        f"Trong {observations} mốc nguồn đã lưu, "
+        f"{story['classified_count']} mốc đủ điều kiện phân loại, "
+        f"{story['unknown_count']} mốc chưa phân loại được: "
         f"{divergent} mốc lệch pha; {episodes} đợt lệch pha gồm từ "
         "2 bản tin liền nhau. Các con số này không biểu thị "
         "thời lượng liên tục của tín hiệu."

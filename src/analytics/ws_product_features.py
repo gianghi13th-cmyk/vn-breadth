@@ -11,7 +11,7 @@ from statistics import mean
 
 from src.analytics.ws_breadth_analysis import breadth_ratio, finite
 from src.analytics.ws_deep_analysis import (
-    DIVERGENT, _row_stamp, _session, _sorted_points,
+    DIVERGENT, _row_stamp, _session, _sorted_points, _valid_count,
     event_followups, market_state, timeline_segments,
 )
 
@@ -47,7 +47,8 @@ def line_points(rows, field, max_gap_minutes=5):
 def market_health(rows):
     """Describe breadth without inventing an unvalidated numerical 'health score'."""
     points = market_minutes(rows)
-    valid = [breadth_ratio(r.get("advances"), r.get("declines")) for r in points]
+    valid = [breadth_ratio(_valid_count(r.get("advances")),
+                           _valid_count(r.get("declines"))) for r in points]
     valid = [x for x in valid if x is not None]
     states = Counter(market_state(r) for r in points)
     last = points[-1] if points else None
@@ -55,16 +56,18 @@ def market_health(rows):
         "eligible_minutes": len(points),
         "valid_breadth_minutes": len(valid),
         "last_state": market_state(last) if last else "unknown",
-        "last_breadth": breadth_ratio(last.get("advances"), last.get("declines")) if last else None,
+        "last_breadth": breadth_ratio(_valid_count(last.get("advances")),
+                                      _valid_count(last.get("declines"))) if last else None,
         "mean_breadth": mean(valid) if valid else None,
         "above_half": sum(x > 50 for x in valid),
         "divergent_minutes": sum(states[s] for s in DIVERGENT),
         "unknown_minutes": states["unknown"],
+        "classified_minutes": len(points)-states["unknown"],
         "status": (
             "Chưa đủ dữ liệu để diễn giải"
             if last is None or states["unknown"] == len(points) else
-            "Độ rộng hiện thiên về tăng" if valid and valid[-1] > 50 else
-            "Độ rộng hiện thiên về giảm" if valid and valid[-1] < 50 else
+            "Độ rộng tại các mốc tính được gần nhất thiên về tăng" if valid and valid[-1] > 50 else
+            "Độ rộng tại các mốc tính được gần nhất thiên về giảm" if valid and valid[-1] < 50 else
             "Cân bằng hoặc chưa xác định"
         ),
     }

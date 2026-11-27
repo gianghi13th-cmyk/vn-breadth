@@ -475,6 +475,7 @@ def _executive(story, sty, context):
     story.append(_p(editorial["snapshot"], sty, "small"))
     story.append(_p("ĐIỂM ĐÁNG CHÚ Ý TRONG CẢ PHIÊN", sty, "h"))
     story.append(_p(editorial["key_finding"], sty, "small"))
+    story.append(_p(editorial["coverage_note"], sty, "small"))
     story.append(_p(editorial["episodes"], sty, "small"))
     if a is not None and d is not None:
         story.append(_p(
@@ -536,6 +537,7 @@ def _quick_brief(story, sty, context):
     story.append(_p(info["meaning"], sty))
     story.append(_p("Điểm đáng chú ý của cả phiên", sty, "h"))
     story.append(_p(info["key_finding"], sty, "small"))
+    story.append(_p(info["coverage_note"], sty, "small"))
     story.append(_p("Trong phiên đã lưu", sty, "h"))
     story.append(_p(info["session"], sty, "small"))
     story.append(_p(info["episodes"], sty, "small"))

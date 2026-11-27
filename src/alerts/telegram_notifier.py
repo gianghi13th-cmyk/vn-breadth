@@ -204,6 +204,7 @@ def build_daily_summary(index_code, health, day, *, rows=None):
         +interpretation+"\n\n"
         "📊 NHÌN LẠI CÁC MỐC TRONG PHIÊN\n"
         +session+"\n"
+        +(evidence["coverage_note"]+"\n" if evidence is not None else "")
         +f"Có {total} phút nguồn hợp lệ; trong {valid} mốc tính được "
         f"độ rộng, tỷ lệ mã tăng trung bình là {avg}. Đây là "
         "trung bình tỷ lệ tăng tại từng mốc, KHÔNG phải tỷ lệ cổ phiếu "
