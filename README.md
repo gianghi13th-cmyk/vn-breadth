@@ -45,7 +45,7 @@ Các hàm phân tích có xử lý mẫu số 0, dữ liệu thiếu và giá tr
 
 ## Báo cáo PDF phân tích chuyên sâu (đồng bộ dashboard)
 
-**Tải từ trang Báo cáo**: "Báo cáo tổng hợp (toàn bộ)" để nhận báo cáo có trang bìa và 11 chương: (1) nhận định điều hành, (2) đồ thị nội phiên, (3) chỉ báo độ rộng, (4) timeline lệch pha, (5) lịch sử, (6) so sánh VNINDEX–VN30, (7) cổ phiếu và độ bao phủ, (8) phân phối/GTGD/NĐTNN, (9) nhật ký hậu kiểm, (10) chất lượng dữ liệu từng chỉ số, (11) phương pháp/giới hạn. Có thể xuất riêng từng phần nâng cao trong dropdown.
+**Tải từ trang Báo cáo**: chọn loại báo cáo, bấm **Tạo PDF từ dữ liệu đã chọn** rồi mới bấm nút tải. Cơ chế này tránh tạo lại PDF trên mọi lần web tự làm mới 30 giây, phù hợp VPS 2 GB. Chọn "Báo cáo phân tích chuyên sâu (toàn bộ)" để nhận báo cáo có trang bìa và 11 chương: (1) nhận định điều hành, (2) đồ thị nội phiên, (3) chỉ báo độ rộng, (4) timeline lệch pha, (5) lịch sử, (6) so sánh VNINDEX–VN30, (7) cổ phiếu và độ bao phủ, (8) phân phối/GTGD/NĐTNN, (9) nhật ký hậu kiểm, (10) chất lượng dữ liệu từng chỉ số, (11) phương pháp/giới hạn. Có thể xuất riêng từng phần nâng cao trong dropdown.
 
 Bộ xuất `src/reports/premium_report.py` dùng chung các hàm thuần `src/analytics/ws_deep_analysis.py` với website. Ứng dụng lấy dữ liệu hai chỉ số tại **cùng ngày** và sự kiện của **tối đa 10 ngày được lưu, không vượt quá ngày đã chọn**; cả hai truy vấn SQLite chỉ đọc. Nếu thiếu VN30 hoặc mốc hậu kiểm, PDF nêu rõ thiếu dữ liệu và không tạo số liệu giả. Timeline chỉ nói về mốc quan sát, hậu kiểm là mô tả chứ không phải năng lực dự báo. Bảng giới hạn số dòng để tránh trang gần trống; cảnh báo và phần nội dung của nó được giữ cùng trang.
 
