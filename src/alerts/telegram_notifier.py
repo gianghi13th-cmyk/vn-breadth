@@ -18,6 +18,7 @@ from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from src.analytics.ws_product_features import investigate_events, market_health, market_minutes
+from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_deep_analysis import STATE_NAMES
 from src.alerts.telegram_companion import SubscriptionStore, SUBSCRIPTIONS_DB
 from src.alerts.telegram_web_bridge import public_dashboard_link
@@ -73,28 +74,86 @@ def build_alert_message(index_code, event, latest_source):
     )
 
 
-def build_daily_summary(index_code, health, day):
-    """One concise recap; do not infer a closing auction or full-day coverage."""
-    mean=health["mean_breadth"]
-    avg=(f"{mean:.1f}".replace(".",",")+"%"
-         if mean is not None else "không có dữ liệu")
+def build_daily_summary(index_code, health, day, *, rows=None):
+    """Actionable post-session reader guide, not a trade alert or closing price.
+
+    Reuse the website's evidence-based story. An optional row list keeps this
+    helper compatible with older offline callers that have only aggregate
+    health metrics; never synthesize index points in that fallback.
+    """
+    points=market_minutes(rows or [])
+    evidence=market_story(points,index_code) if points else None
     state=STATE_NAMES.get(health.get("last_state"),"chưa xác định")
+    mean=health.get("mean_breadth")
+    avg=(f"{mean:.1f}".replace(".",",")+"%"
+         if mean is not None else "chưa tính được")
+    valid=int(health.get("valid_breadth_minutes") or 0)
+    total=int(health.get("eligible_minutes") or 0)
+    divergent=int(health.get("divergent_minutes") or 0)
     url=public_dashboard_link(
         os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
         "overview",trading_date=day,index_code=index_code,
     )
-    link=("\n🌐 Xem đầy đủ biểu đồ: "+url if url else
-          "\n🌐 Xem chi tiết: /open "+index_code)
+    link=(
+        "\n🌐 Mở website để xem biểu đồ và kiểm chứng nguồn: "+url
+        if url else
+        "\n🌐 Xem biểu đồ trên website: /open "+index_code
+    )
+    try:
+        day_text=datetime.fromisoformat(day).strftime("%d/%m/%Y")
+    except (TypeError,ValueError):
+        day_text=day
+
+    if evidence is None:
+        observation=f"Mốc cuối được phân loại: {state}."
+        interpretation=(
+            "Chưa có dãy bản tin chi tiết trong đầu vào của thông báo, "
+            "nên không đủ căn cứ diễn giải các nhịp trong phiên."
+        )
+        session="Chưa có các mốc nguồn riêng lẻ để đối chiếu diễn biến."
+    else:
+        observation=evidence["snapshot"]
+        interpretation=evidence["meaning"]
+        session=evidence["key_finding"]
+
+    if divergent:
+        followup=(
+            f"Đã phát hiện {divergent} mốc chỉ số và độ rộng trái chiều "
+            "trong số các bản tin được phân loại. Hãy mở nhật ký lệch pha "
+            "để xem xảy ra lúc nào và khoảng dữ liệu nào bị thiếu; "
+            "đây không phải tín hiệu dự báo giá."
+        )
+    else:
+        followup=(
+            "Chưa phát hiện mốc lệch pha trong các bản tin đủ điều kiện. "
+            "Đây không có nghĩa mọi phút đều được thu thập, "
+            "hoặc thị trường không có rủi ro. "
+            "Bạn vẫn nên xem độ rộng thay đổi ra sao trong phiên."
+        )
     return (
-        f"📝 VN-Breadth | Bản tin sau phiên {day} | {index_code}\n"
-        "Dữ liệu cuối mẫu: "+state+".\n"
-        f"Có {health['eligible_minutes']} phút nguồn hợp lệ trong mẫu lưu; "
-        f"tỷ lệ mã tăng trung bình trên các mốc tính được: {avg}.\n"
-        f"Phát hiện {health['divergent_minutes']} mốc có độ rộng "
-        "và điểm chỉ số trái chiều.\n"
-        "Đây là các bản tin hệ thống đã thu thập, không mặc định đủ "
-        "mọi phút trong phiên và không xác nhận giá đóng cửa chính thức."
-        +link+"\nKhông phải khuyến nghị giao dịch."
+        f"🧭 VN-Breadth | TỔNG KẾT DỮ LIỆU SAU PHIÊN\n"
+        f"📅 {day_text} · {index_code}\n\n"
+        "🎯 BẢN TIN NÀY GIÚP GÌ CHO BẠN?\n"
+        "Kiểm tra xem chiều biến động của chỉ số có được số đông cổ phiếu "
+        "ủng hộ hay không; nhận biết khi điểm chỉ số và độ rộng trái chiều; "
+        "biết điều gì cần xem kỹ hơn trên website.\n\n"
+        "📍 MỐC NGUỒN GẦN NHẤT\n"
+        +observation+"\n\n"
+        "🧠 Ý NGHĨA ĐỐI VỚI NGƯỜI THEO DÕI\n"
+        +interpretation+"\n\n"
+        "📊 NHÌN LẠI CÁC MỐC TRONG PHIÊN\n"
+        +session+"\n"
+        +f"Có {total} phút nguồn hợp lệ; trong {valid} mốc tính được "
+        f"độ rộng, tỷ lệ mã tăng trung bình là {avg}. Đây là "
+        "trung bình tỷ lệ tăng tại từng mốc, KHÔNG phải tỷ lệ cổ phiếu "
+        "tăng liên tục suốt ngày.\n\n"
+        "🔎 ĐIỀU ĐÁNG KIỂM TRA TIẾP\n"
+        +followup+"\n\n"
+        f"❓ Muốn biết lý do cảnh báo: /why {index_code}\n"
+        +link+"\n\n"
+        "⚠️ Chỉ mô tả bản tin đã lưu, có thể thiếu phút nguồn; "
+        "không xác nhận giá đóng cửa chính thức hoặc kết nối realtime, "
+        "không phải khuyến nghị mua/bán."
     )
 
 
@@ -139,7 +198,8 @@ def eligible_notifications(rows, index_code, now):
     if time(15, 15) <= clock <= time(16, 0):
         alerts.append((
             f"summary:{index_code}:{day}",
-            build_daily_summary(index_code, market_health(points), day)
+            build_daily_summary(index_code, market_health(points), day,
+                                rows=points)
         ))
     return alerts
 
