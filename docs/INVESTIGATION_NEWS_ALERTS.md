@@ -562,3 +562,24 @@ different symbol there; verify it replaces the previous chart rather
 than adding one. Confirm Telegram/direct link `?page=stocks&symbol=CODE`
 uses that same section, and paging through all observed symbols works.
 
+## 14. Telegram after-session explanation (27/11/2026)
+
+The existing 15:15–16:00 one-per-index daily notice is a scheduled
+session recap, not a market anomaly alert. The old message showed only
+last state, mean breadth, and divergent point counts; it did not
+explain what a recipient could do with those figures.
+
+The updated notifier reuses the website's observed-minute market_story
+to show the last NEO source point, its meaning, and how it compares
+with all eligible observations, including reversals of the sample
+majority. Mean breadth is an average across valid source records,
+not a percentage of shares that rose throughout the entire session.
+The message now gives concrete /why and /open next steps and explains
+why zero divergence does not imply a complete or risk-free session.
+
+Existing opt-in, deduplication ledger, read-only source use and
+5-minute scheduled notifier remain unchanged. The optional /brief
+command shares the session takeaway without duplicating the web
+dashboard. For validation use offline tests; DO NOT manually call
+the live notifier with credentials just to preview the message,
+because that could send actual messages to subscribers.
