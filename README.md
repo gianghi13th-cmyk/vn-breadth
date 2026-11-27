@@ -111,7 +111,27 @@ Tạo `.env` riêng từ `.env.example` và nhập thông tin được VPBankS c
   --server.address 127.0.0.1 --server.port 8502 --server.headless true
 ```
 
-Sử dụng VS Code Remote SSH / chuyển tiếp cổng 8502, rồi truy cập `http://localhost:8502`. Không mở cổng này ra Internet công khai khi chưa có xác thực và HTTPS.
+Chạy thủ công như trên chỉ dành cho phát triển. Trên VPS demo hiện có,
+Streamlit được quản lý bằng `vn-breadth-streamlit.service`; **không chạy
+lệnh trên thêm một lần** khi systemd đang phục vụ cổng 8502. Website có
+thể xem qua VS Code Remote-SSH Port Forward hoặc qua Caddy HTTPS với
+HTTP Basic Auth. Caddy là reverse proxy tới `127.0.0.1:8502`; không
+mở trực tiếp cổng 8502. Không chia sẻ mật khẩu Caddy trong mã nguồn,
+README, ảnh chụp hoặc video. Trước khi cho người khác xem phải kiểm tra
+phạm vi được phép công bố dữ liệu VPBankS NEO.
+
+Kiểm tra vận hành trên VPS:
+
+```bash
+systemctl is-active caddy vn-breadth-streamlit.service
+curl -fsS http://127.0.0.1:8502/_stcore/health
+# 401 khi chưa nhập mật khẩu là hành vi mong đợi của HTTPS Basic Auth.
+curl -sS -o /dev/null -w '%{http_code}\n' https://42-96-12-204.sslip.io
+sudo ss -ltnp | grep ':8502'
+```
+
+Địa chỉ `sslip.io` là DNS bên thứ ba dùng cho demo; đừng coi đó là
+tên miền do dự án sở hữu hoặc bảo đảm hoạt động vĩnh viễn.
 
 ### Thu thập nền (triển khai VPS hiện có)
 
@@ -362,25 +382,38 @@ each chat+notice has its own deduplication record. Guests receive no pushes
 by default. The original admin notifications continue independently.
 Blocked chats are removed from subscriptions.
 
-The Streamlit website stays private on the VPS and can be opened
-through VS Code Remote-SSH Port Forward (127.0.0.1:8502).
-**Do not configure a public HTTPS URL just for Telegram.** The web URL
-validation helper remains independently tested for safe future reuse,
-but the Telegram user-facing commands do not expose web URLs, including
-if an old HTTPS environment variable was left configured.
-The website may still display a public t.me deep link to this bot;
-that does not make the website public.
+The Streamlit process still listens on **127.0.0.1:8502 only**. The
+optional Caddy HTTPS reverse proxy can make the dashboard reachable
+from outside the VPS **behind HTTP Basic Auth**, while the SQLite file
+and Python app remain on the VPS. The HTTPS route is for the lecturer's
+authenticated demo, not a public data redistribution service.
+**Telegram never needs to link back to the website**: /chart, /brief,
+/why, /alerts and /stock work directly in the bot. A public bot's
+t.me deep link on the authenticated website is independent of the
+website's access policy.
 
-Deployment: git pull, run `python -m unittest discover -s tests -p 'test_*.py' -q`
-using .venv/bin/python, then restart both the interactive Telegram assistant
-and Streamlit process (if running); the one-way timer reads the new code
-on its next invocation. Check `systemctl status vn-breadth-telegram.timer`
-and `journalctl -u vn-breadth-telegram.service` to verify push delivery.
+Deployment: `git pull --ff-only origin main`, run
+`.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q`,
+then restart **the existing** services with
+`sudo systemctl restart vn-breadth-telegram-assistant.service` and
+`sudo systemctl restart vn-breadth-streamlit.service`. Do not start
+a second interactive Streamlit process. The one-way timer reads the
+new code on its next invocation. Check
+`systemctl status vn-breadth-telegram.timer` and
+`journalctl -u vn-breadth-telegram.service` to verify push delivery.
 Test first with two different real private Telegram accounts; offline tests
 cannot verify live Bot API, source data, email/IP/data-redistribution rights.
 
 Do not grant unbounded notification subscriptions or expose NEO credentials.
-Confirm the market-data redistribution license before promoting a public bot.
+Confirm the market-data redistribution license before sharing raw NEO
+observations with website visitors or a public bot. For assessment,
+the **market analysis PDF** generated in Streamlit is distinct from
+the **8–12 A4 page final course report**. Use
+`report/FINAL_REPORT_OUTLINE.md` and
+`docs/DEMO_CHECKLIST_2026-11-27.md` as an evidence checklist.
+The current repo does not include a real historical SQLite dataset;
+an authorized, sanitized sample or a clearly marked offline demo
+must be added before claiming independent offline reproducibility.
 
 ## Trang chủ tập trung vào vấn đề và lợi ích
 
