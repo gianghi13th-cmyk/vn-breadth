@@ -21,6 +21,7 @@ from src.analytics.ws_deep_analysis import (
     stock_distribution, timeline_segments,
 )
 from src.analytics.ws_breadth_analysis import session_is_well_covered
+from src.analytics.ws_product_features import line_points
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_stock_insights import clean_stock_symbol
 from src.analytics.ws_foreign_source import foreign_source_consistency
@@ -77,7 +78,7 @@ def _fmt(x, digits=2, suffix=""):
         return "N/A"
 
 
-def render_market_insight(df, last):
+def render_market_insight(df, last, mode="light"):
     """Financially grounded, readable editorial analysis beside a state chart."""
     st.subheader("Phân tích diễn biến và sức khỏe thị trường")
     rows = df.to_dict("records")
@@ -123,7 +124,7 @@ def render_market_insight(df, last):
         textposition="outside",
         hovertemplate="%{x}: %{y} mốc ghi nhận<extra></extra>",
     ))
-    _layout(fig,"light",height=300,legend=False)
+    _layout(fig,mode,height=300,legend=False)
     fig.update_yaxes(title="Số mốc đã lưu",rangemode="tozero")
     fig.update_xaxes(title="",tickangle=-20)
     st.plotly_chart(fig,use_container_width=True)
@@ -171,7 +172,9 @@ def render_timeline(df, mode="light"):
     if not segments:
         st.info("Không có mốc nguồn hợp lệ để dựng timeline.")
         return
-    counted = sum(s["points"] for s in segments)
+    # The timeline contains unknown source points too. Do not count them as
+    # "Mốc phân loại được" (PDF and editorial analysis exclude unknowns).
+    counted = sum(s["points"] for s in segments if s["state"] != "unknown")
     mismatches = [s for s in segments if s["state"] in DIVERGENT]
     m1, m2, m3 = st.columns(3)
     m1.metric("Số đợt lệch pha quan sát được", len(mismatches))
@@ -608,6 +611,9 @@ def render_comparison(query, chosen_date, mode="light"):
               _fmt(last["breadth_gap_pp"],2," điểm %"))
     q3.metric("Mốc cuối được đối chiếu",
               last["plot_time"].strftime("%H:%M"))
+    # Same source-minute gap rules as the market and PDF charts: missing
+    # observations and the lunch break must not be connected with a line.
+    paired_records = pairs.to_dict("records")
     for fields,title,unit in (
         (("vnindex_index_percent_change","vn30_index_percent_change"),
          "% thay đổi so tham chiếu", "%"),
@@ -618,7 +624,8 @@ def render_comparison(query, chosen_date, mode="light"):
         fig=go.Figure()
         for code,field,color in (("VNINDEX",fields[0],PURPLE),
                                  ("VN30",fields[1],ORANGE)):
-            fig.add_trace(go.Scatter(x=pairs["plot_time"],y=pairs[field],
+            xs,ys = line_points(paired_records,field,max_gap_minutes=5)
+            fig.add_trace(go.Scatter(x=xs,y=ys,connectgaps=False,
                 name=code,mode="lines+markers",
                 line={"color":color,"width":2.8},marker={"size":4},
                 hovertemplate="%{x|%H:%M} · %{y:.2f}"+unit+"<extra>"+code+"</extra>"))
