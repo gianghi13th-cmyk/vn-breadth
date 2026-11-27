@@ -101,3 +101,9 @@ class WebsiteFinalAuditTests(TestCase):
         source=(ROOT/"src/app/ws_dashboard.py").read_text(encoding="utf-8")
         self.assertIn('if report_section == "ticker" and selected_pdf_symbol',source)
         self.assertIn('f"_{selected_pdf_symbol}"',source)
+
+    def test_streamlit_minimum_supports_st_fragment_used_by_dashboard(self):
+        source=(ROOT/"src/app/ws_dashboard.py").read_text(encoding="utf-8")
+        requirements=(ROOT/"requirements_full_market.txt").read_text(encoding="utf-8")
+        self.assertIn('@st.fragment(run_every="30s")',source)
+        self.assertIn("streamlit>=1.37",requirements)
