@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from src.analytics.ws_product_features import investigate_events, market_health, market_minutes
 from src.analytics.ws_editorial_insights import market_story
-from src.analytics.ws_deep_analysis import STATE_NAMES
+from src.analytics.ws_deep_analysis import STATE_NAMES, market_explanation
 from src.alerts.telegram_companion import SubscriptionStore, SUBSCRIPTIONS_DB
 from src.alerts.telegram_web_bridge import public_dashboard_link
 
@@ -29,86 +29,103 @@ DATA_DB = ROOT / "data" / "vn_breadth.db"
 LEDGER_DB = ROOT / "data" / "telegram_alerts.db"
 
 
-def build_alert_message(index_code, event, latest_source):
-    """Explain an observed divergence, its limits, and a useful next step.
+def build_alert_message(index_code, event, latest_source, *,
+                        latest_row=None, generated_at=None):
+    """Explain the latest *recorded* divergence and give verification steps.
 
-    Caller already enforces the event condition, freshness, consent and
-    de-duplication. The alert itself never claims continuous realtime
-    coverage or a buy/sell recommendation.
+    The detection logic lives in investigate_events(); this is presentation
+    only. Do not imply a source-minute signal is still live when read later.
     """
-    started=event["start"]
-    ended=event.get("end") or latest_source
-    begin=started.strftime("%d/%m/%Y %H:%M")
-    breadth=event.get("breadth_start")
-    ratio=(f"{breadth:.1f}".replace(".",",")+"%"
-           if breadth is not None else "chưa đủ dữ liệu")
-    ad=event.get("ad_start")
-    ad_text=f"{ad:+.0f} mã" if ad is not None else "chưa đủ dữ liệu"
-    count=event["source_points"]
-    up=event.get("state")=="up_divergent"
-    direction=(
-        "Ở các mốc đã lưu, chỉ số TĂNG so với tham chiếu nhưng "
-        "số mã GIẢM nhiều hơn số mã tăng."
-        if up else
-        "Ở các mốc đã lưu, chỉ số GIẢM so với tham chiếu nhưng "
-        "số mã TĂNG nhiều hơn số mã giảm."
+    started = event["start"]
+    begin = started.strftime("%d/%m/%Y %H:%M")
+    source_time = latest_source.strftime("%H:%M")
+    is_up = event.get("state") == "up_divergent"
+    observation = (
+        "Chỉ số tăng so với tham chiếu nhưng số mã giảm nhiều hơn số mã "
+        "tăng trong tập cổ phiếu có dữ liệu độ rộng."
+        if is_up else
+        "Chỉ số giảm so với tham chiếu nhưng số mã tăng nhiều hơn số mã "
+        "giảm trong tập cổ phiếu có dữ liệu độ rộng."
     )
-    meaning=(
-        "Nếu chỉ nhìn chỉ số xanh, bạn có thể tưởng phần lớn cổ phiếu "
-        "cũng tăng. Nhưng ở những mốc này, sắc xanh chưa được số đông "
-        "cổ phiếu ủng hộ. Đây là dấu hiệu đà tăng chưa lan tỏa rộng "
-        "theo cách đếm số mã."
-        if up else
-        "Nếu chỉ nhìn chỉ số đỏ, bạn có thể nghĩ đa số cổ phiếu "
-        "đều giảm. Nhưng ở những mốc này, số mã tăng lại chiếm ưu thế. "
-        "Điểm chỉ số và diễn biến của số đông cổ phiếu chưa đồng chiều."
+    meaning = (
+        "Mức tăng điểm chỉ số chưa được đa số mã trong mẫu quan sát ủng hộ."
+        if is_up else
+        "Mức giảm điểm chỉ số chưa đi cùng chiều với số đông mã trong mẫu quan sát."
     )
-    label=(
-        f"Mốc đầu: {started:%H:%M}; mốc cuối của đợt: {ended:%H:%M}."
+    # Prefer evidence for the last source observation, not numbers that
+    # describe only the first minute of an episode.
+    snapshot = (
+        market_explanation(latest_row, event["source_points"])
+        if latest_row is not None else None
     )
-    source_status=(
-        f"Mốc nguồn mới nhất hệ thống nhận lúc {latest_source:%H:%M}. "
-        "Đợt này chạm tới bản tin cuối đang có, nhưng KHÔNG xác nhận "
-        "tín hiệu vẫn đang diễn ra khi bạn đọc."
-        if ended==latest_source else
-        f"Mốc nguồn mới nhất lúc {latest_source:%H:%M}; đợt cảnh báo "
-        "đã được ghi nhận ở các bản tin trước đó."
+    if snapshot is not None and snapshot["state"] == event.get("state"):
+        evidence = snapshot["evidence"]
+        ratio = snapshot["breadth_ratio"]
+        ratio_text = (
+            f"{ratio:.1f}".replace(".", ",") + "%"
+            if ratio is not None else "chưa tính được"
+        )
+        evidence += ("\nTỷ lệ mã tăng trên tổng mã tăng và giảm: "
+                     + ratio_text + " (không tính mã đứng giá).")
+        evidence_label = f"BẰNG CHỨNG TẠI MỐC {source_time}"
+    else:
+        breadth = event.get("breadth_start")
+        ratio_text = (
+            f"{breadth:.1f}".replace(".", ",") + "%"
+            if breadth is not None else "chưa tính được"
+        )
+        ad = event.get("ad_start")
+        ad_text = f"{ad:+.0f} mã" if ad is not None else "chưa tính được"
+        evidence = (
+            f"A−D (mã tăng trừ mã giảm): {ad_text}.\n"
+            f"Tỷ lệ mã tăng trên tổng mã tăng và giảm: {ratio_text} "
+            "(không tính mã đứng giá)."
+        )
+        evidence_label = f"BẰNG CHỨNG Ở ĐẦU ĐỢT {started:%H:%M}"
+
+    checked = (
+        f" · Bot kiểm tra lúc {generated_at.astimezone(TZ):%H:%M}"
+        if generated_at is not None and generated_at.tzinfo is not None else ""
     )
-    destination=public_dashboard_link(
-        os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
-        "events",trading_date=started.date().isoformat(),index_code=index_code,
+    destination = public_dashboard_link(
+        os.environ.get("VNBREADTH_PUBLIC_WEB_URL", ""),
+        "events", trading_date=started.date().isoformat(),
+        index_code=index_code,
     )
-    link=(
-        "\n🌐 Mở đúng ngày và chỉ số trên website: "+destination
-        if destination else
-        f"\n🌐 /open {index_code} — mở phân tích trên web khi có "
-        "địa chỉ HTTPS công khai."
-    )
+    if destination:
+        link = "\n🌐 Nhật ký và biểu đồ nguồn: " + destination
+    else:
+        link = (
+            "\n🌐 /open " + index_code +
+            " — hướng dẫn mở trang phân tích (cần website HTTPS công khai "
+            "để có đường dẫn truy cập trực tiếp)."
+        )
     return (
         f"🔔 VN-Breadth | CẢNH BÁO LỆCH PHA {index_code}\n"
-        f"📅 {begin} (giờ Việt Nam)\n\n"
-        "📍 ĐIỀU GÌ VỪA ĐƯỢC GHI NHẬN?\n"
-        +direction+"\n\n"
-        "📊 SỐ LIỆU CHỨNG MINH\n"
-        +f"• Chênh lệch mã tăng trừ mã giảm (A−D) ở đầu đợt: {ad_text}.\n"
-        +f"• Tỷ lệ mã tăng trong các mã tăng/giảm ở đầu đợt: {ratio}.\n"
-        +f"• Có {count} bản tin nguồn trong đợt. {label}\n"
-        +source_status+"\n\n"
-        "🎯 CẢNH BÁO GIÚP BẠN ĐIỀU GÌ?\n"
-        +meaning+"\n\n"
-        "🔎 NÊN KIỂM TRA TIẾP\n"
-        "• Xem biểu đồ để biết độ rộng có cải thiện hay yếu đi "
-        "ở các mốc nguồn tiếp theo.\n"
-        "• Kiểm tra nhật ký lệch pha và các khoảng bị thiếu dữ liệu "
-        "trước khi đánh giá cả phiên.\n"
-        +f"📋 /alerts {index_code} — xem các đợt đã lưu.\n"
-        +f"❓ /why {index_code} — giải thích đợt gần nhất."
-        +link+"\n\n"
-        "⚠️ Chỉ là dấu hiệu lệch chiều theo số mã, không chứng minh "
-        "tín hiệu liên tục, không đo đóng góp theo vốn hóa, không "
-        "dự báo đảo chiều và không phải khuyến nghị mua/bán."
+        f"📅 Ghi nhận từ {begin} · Mốc nguồn mới nhất {source_time}"
+        + checked + "\n"
+        "📌 Trạng thái: ĐÃ GHI NHẬN trên dữ liệu lưu, không xác nhận "
+        "vẫn còn lệch pha vào lúc bạn đọc.\n\n"
+        "🔎 PHÁT HIỆN GÌ?\n"
+        + observation + "\n"
+        + meaning + "\n\n"
+        f"📊 {evidence_label}\n"
+        + evidence + "\n"
+        f"Đợt gồm {event['source_points']} mốc nguồn từ "
+        f"{started:%H:%M} đến {latest_source:%H:%M}. "
+        "Khoảng giữa các mốc không chứng minh tín hiệu liên tục.\n\n"
+        "🧭 BẠN NÊN KIỂM TRA GÌ TIẾP?\n"
+        f"1. /chart {index_code} — xem điểm chỉ số và độ rộng "
+        "trên biểu đồ có ngắt khoảng thiếu nguồn.\n"
+        f"2. /why {index_code} — xem giải thích đợt lệch pha "
+        "và các giới hạn dữ liệu.\n"
+        "3. Đối chiếu mốc nguồn kế tiếp: A−D còn trái dấu với "
+        "chiều chỉ số không? Nếu đã đổi trạng thái, "
+        "không coi cảnh báo cũ vẫn đang hiệu lực.\n"
+        + link + "\n\n"
+        "⚠️ Đây là tín hiệu mô tả từ dữ liệu đã lưu, "
+        "không dự báo đảo chiều và không phải khuyến nghị mua/bán."
     )
-
 
 def build_daily_summary(index_code, health, day, *, rows=None):
     """Actionable post-session reader guide, not a trade alert or closing price.
@@ -229,7 +246,10 @@ def eligible_notifications(rows, index_code, now):
             if event["source_points"] >= 2 and event["end"] == latest:
                 alerts.append((
                     f"event:{index_code}:{event['id']}",
-                    build_alert_message(index_code, event, latest)
+                    build_alert_message(
+                        index_code, event, latest,
+                        latest_row=points[-1], generated_at=now,
+                    )
                 ))
     if time(15, 15) <= clock <= time(16, 0):
         alerts.append((
