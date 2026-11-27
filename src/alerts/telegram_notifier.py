@@ -31,58 +31,66 @@ LEDGER_DB = ROOT / "data" / "telegram_alerts.db"
 
 def build_alert_message(index_code, event, latest_source, *,
                         latest_row=None, generated_at=None):
-    """Explain the latest *recorded* divergence and give verification steps.
+    """Describe a *recorded* divergence and give evidence-based next actions.
 
-    The detection logic lives in investigate_events(); this is presentation
-    only. Do not imply a source-minute signal is still live when read later.
+    The alert detection, subscription, dedupe, and final-session summary are
+    intentionally outside this function and remain unchanged.
     """
     started = event["start"]
+    ended = event.get("end") or latest_source
     begin = started.strftime("%d/%m/%Y %H:%M")
-    source_time = latest_source.strftime("%H:%M")
-    is_up = event.get("state") == "up_divergent"
-    observation = (
-        "Chỉ số tăng so với tham chiếu nhưng số mã giảm nhiều hơn số mã "
-        "tăng trong tập cổ phiếu có dữ liệu độ rộng."
-        if is_up else
-        "Chỉ số giảm so với tham chiếu nhưng số mã tăng nhiều hơn số mã "
-        "giảm trong tập cổ phiếu có dữ liệu độ rộng."
+    up = event.get("state") == "up_divergent"
+    direction = (
+        "Ở các mốc đã lưu, chỉ số TĂNG so với tham chiếu nhưng số mã "
+        "GIẢM nhiều hơn số mã tăng."
+        if up else
+        "Ở các mốc đã lưu, chỉ số GIẢM so với tham chiếu nhưng "
+        "số mã TĂNG nhiều hơn số mã giảm."
     )
     meaning = (
-        "Mức tăng điểm chỉ số chưa được đa số mã trong mẫu quan sát ủng hộ."
-        if is_up else
-        "Mức giảm điểm chỉ số chưa đi cùng chiều với số đông mã trong mẫu quan sát."
+        "Nếu chỉ nhìn sắc xanh của chỉ số, bạn có thể nghĩ phần lớn "
+        "cổ phiếu cũng tăng. Thực tế, trong mẫu mã có dữ liệu, "
+        "đà tăng chưa lan tỏa rộng theo cách đếm số mã."
+        if up else
+        "Chỉ số giảm không đồng nghĩa đa số cổ phiếu cùng giảm: "
+        "ở những mốc này, số mã tăng trong mẫu quan sát chiếm ưu thế."
     )
-    # Prefer evidence for the last source observation, not numbers that
-    # describe only the first minute of an episode.
-    snapshot = (
-        market_explanation(latest_row, event["source_points"])
-        if latest_row is not None else None
-    )
-    if snapshot is not None and snapshot["state"] == event.get("state"):
-        evidence = snapshot["evidence"]
-        ratio = snapshot["breadth_ratio"]
-        ratio_text = (
-            f"{ratio:.1f}".replace(".", ",") + "%"
-            if ratio is not None else "chưa tính được"
-        )
-        evidence += ("\nTỷ lệ mã tăng trên tổng mã tăng và giảm: "
-                     + ratio_text + " (không tính mã đứng giá).")
-        evidence_label = f"BẰNG CHỨNG TẠI MỐC {source_time}"
-    else:
-        breadth = event.get("breadth_start")
-        ratio_text = (
-            f"{breadth:.1f}".replace(".", ",") + "%"
-            if breadth is not None else "chưa tính được"
-        )
-        ad = event.get("ad_start")
-        ad_text = f"{ad:+.0f} mã" if ad is not None else "chưa tính được"
-        evidence = (
-            f"A−D (mã tăng trừ mã giảm): {ad_text}.\n"
-            f"Tỷ lệ mã tăng trên tổng mã tăng và giảm: {ratio_text} "
-            "(không tính mã đứng giá)."
-        )
-        evidence_label = f"BẰNG CHỨNG Ở ĐẦU ĐỢT {started:%H:%M}"
+    breadth = event.get("breadth_start")
+    ratio = (f"{breadth:.1f}".replace(".", ",") + "%"
+             if breadth is not None else "chưa đủ dữ liệu")
+    ad = event.get("ad_start")
+    ad_text = f"{ad:+.0f} mã" if ad is not None else "chưa đủ dữ liệu"
 
+    # Extra evidence is only from the final *source observation in this
+    # episode*. Do not mix in a later non-divergent market observation.
+    detail = None
+    if latest_row is not None and ended == latest_source:
+        snapshot = market_explanation(latest_row, event["source_points"])
+        if snapshot["state"] == event.get("state"):
+            latest_ratio = snapshot["breadth_ratio"]
+            latest_ratio_text = (
+                f"{latest_ratio:.1f}".replace(".", ",") + "%"
+                if latest_ratio is not None else "chưa tính được"
+            )
+            detail = (
+                f"\n📍 BẰNG CHỨNG TẠI MỐC {ended:%H:%M}\n"
+                + snapshot["evidence"] + "\n"
+                + "Tỷ lệ mã tăng trên tổng mã tăng và giảm: "
+                + latest_ratio_text + " (không tính mã đứng giá)."
+            )
+
+    if ended == latest_source:
+        source_status = (
+            f"Mốc nguồn mới nhất {latest_source:%H:%M} chính là mốc cuối "
+            "của đợt đang xét. Đợt này chạm tới bản tin cuối đang có, "
+            "nhưng không xác nhận vẫn còn lệch pha vào lúc bạn đọc."
+        )
+    else:
+        source_status = (
+            f"Mốc nguồn mới nhất {latest_source:%H:%M}; đợt này "
+            "đã được ghi nhận ở các bản tin trước đó, "
+            "không phải trạng thái hiện tại được xác nhận."
+        )
     checked = (
         f" · Bot kiểm tra lúc {generated_at.astimezone(TZ):%H:%M}"
         if generated_at is not None and generated_at.tzinfo is not None else ""
@@ -92,38 +100,37 @@ def build_alert_message(index_code, event, latest_source, *,
         "events", trading_date=started.date().isoformat(),
         index_code=index_code,
     )
-    if destination:
-        link = "\n🌐 Nhật ký và biểu đồ nguồn: " + destination
-    else:
-        link = (
-            "\n🌐 /open " + index_code +
-            " — hướng dẫn mở trang phân tích (cần website HTTPS công khai "
-            "để có đường dẫn truy cập trực tiếp)."
-        )
+    link = (
+        "\n🌐 Xem nhật ký và biểu đồ trên website: " + destination
+        if destination else
+        f"\n🌐 /open {index_code} — hướng dẫn mở phân tích web "
+        "khi có địa chỉ HTTPS công khai."
+    )
     return (
         f"🔔 VN-Breadth | CẢNH BÁO LỆCH PHA {index_code}\n"
-        f"📅 Ghi nhận từ {begin} · Mốc nguồn mới nhất {source_time}"
-        + checked + "\n"
-        "📌 Trạng thái: ĐÃ GHI NHẬN trên dữ liệu lưu, không xác nhận "
-        "vẫn còn lệch pha vào lúc bạn đọc.\n\n"
-        "🔎 PHÁT HIỆN GÌ?\n"
-        + observation + "\n"
-        + meaning + "\n\n"
-        f"📊 {evidence_label}\n"
-        + evidence + "\n"
-        f"Đợt gồm {event['source_points']} mốc nguồn từ "
-        f"{started:%H:%M} đến {latest_source:%H:%M}. "
-        "Khoảng giữa các mốc không chứng minh tín hiệu liên tục.\n\n"
+        f"📅 Ghi nhận từ {begin} (giờ Việt Nam){checked}\n\n"
+        "🔎 ĐIỀU GÌ VỪA ĐƯỢC GHI NHẬN?\n"
+        + direction + "\n\n"
+        "📊 SỐ LIỆU CHỨNG MINH\n"
+        + f"• Chênh lệch mã tăng trừ mã giảm (A−D) ở đầu đợt: {ad_text}.\n"
+        + f"• Tỷ lệ mã tăng trong các mã tăng/giảm ở đầu đợt: {ratio}.\n"
+        + f"• Có {event['source_points']} bản tin nguồn trong đợt. "
+        + f"Mốc đầu: {started:%H:%M}; mốc cuối của đợt: {ended:%H:%M}.\n"
+        + source_status + (detail or "") + "\n\n"
+        "🎯 CẢNH BÁO GIÚP BẠN ĐIỀU GÌ?\n"
+        + meaning + " Nó giúp bạn nhận ra cần xem thêm độ rộng, "
+        "thay vì đánh giá thị trường chỉ bằng màu của chỉ số.\n\n"
         "🧭 BẠN NÊN KIỂM TRA GÌ TIẾP?\n"
-        f"1. /chart {index_code} — xem điểm chỉ số và độ rộng "
-        "trên biểu đồ có ngắt khoảng thiếu nguồn.\n"
-        f"2. /why {index_code} — xem giải thích đợt lệch pha "
-        "và các giới hạn dữ liệu.\n"
-        "3. Đối chiếu mốc nguồn kế tiếp: A−D còn trái dấu với "
-        "chiều chỉ số không? Nếu đã đổi trạng thái, "
-        "không coi cảnh báo cũ vẫn đang hiệu lực.\n"
+        + f"1. /chart {index_code} — so diễn biến chỉ số và độ rộng "
+        "ở các mốc đã lưu; biểu đồ ngắt ở khoảng thiếu nguồn.\n"
+        + f"2. /alerts {index_code} — xem nhật ký đợt lệch pha; "
+        + f"/why {index_code} — đọc giải thích và giới hạn.\n"
+        "3. Đối chiếu mốc sau: dấu A−D còn trái chiều với chỉ số "
+        "không? Nếu đã đổi trạng thái, đừng coi cảnh báo cũ "
+        "vẫn còn hiệu lực."
         + link + "\n\n"
-        "⚠️ Đây là tín hiệu mô tả từ dữ liệu đã lưu, "
+        "⚠️ Tín hiệu chỉ mô tả các bản tin đã lưu, không chứng minh "
+        "liên tục, không đo đóng góp theo vốn hóa, "
         "không dự báo đảo chiều và không phải khuyến nghị mua/bán."
     )
 
