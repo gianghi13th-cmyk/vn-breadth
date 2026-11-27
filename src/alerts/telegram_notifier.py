@@ -108,7 +108,8 @@ def build_alert_message(index_code, event, latest_source, *,
     )
     return (
         f"🔔 VN-Breadth | CẢNH BÁO LỆCH PHA {index_code}\n"
-        f"📅 Ghi nhận từ {begin} (giờ Việt Nam){checked}\n\n"
+        f"📅 Ghi nhận từ {begin} (giờ Việt Nam){checked}\n"
+        "📌 TRẠNG THÁI: ĐÃ GHI NHẬN trên bản tin NEO đã lưu.\n\n"
         "🔎 ĐIỀU GÌ VỪA ĐƯỢC GHI NHẬN?\n"
         + direction + "\n\n"
         "📊 SỐ LIỆU CHỨNG MINH\n"
