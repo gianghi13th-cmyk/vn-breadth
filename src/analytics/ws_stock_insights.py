@@ -202,7 +202,9 @@ def stock_story(symbol, stock_rows, index_rows, index_code):
         evolution=(
             f"Có {len(obs)} mốc ghi nhận trong những khoảng 5 phút do bộ thu thập "
             f"gom dữ liệu, từ {first_time:%H:%M} đến {received:%H:%M}. "
-            f"Giá từ {format_vn_number(first,0)} lên {format_vn_number(price,0)} đồng/CP, chênh lệch "
+            f"Giá từ {format_vn_number(first,0)} "
+            f"{'tăng lên' if delta>0 else 'giảm xuống' if delta<0 else 'giữ ở mức'} "
+            f"{format_vn_number(price,0)} đồng/CP, chênh lệch "
             f"{'+' if delta>0 else ''}{format_vn_number(delta,0)} đồng/CP giữa hai quan sát. "
             "Đây không phải giá mở cửa đến đóng cửa và không bao gồm mọi lần khớp lệnh."
         )

@@ -365,6 +365,10 @@ def _cover(canvas, doc, metadata):
     canvas.setFont("VNBreadth", 11.8)
     canvas.setFillColor(colors.HexColor("#EEE0F7"))
     canvas.drawString(28*mm, H-128*mm, f'{metadata["code"]}   |   {metadata["date"]}')
+    if metadata.get("group"):
+        canvas.setFont("VNBreadth", 8.6)
+        canvas.drawString(28*mm, H-136*mm,
+                          "NHÓM CỔ PHIẾU: " + str(metadata["group"]).upper())
     canvas.setStrokeColor(colors.HexColor("#AB7CC1"))
     canvas.line(28*mm, H-143*mm, W-28*mm, H-143*mm)
     labels = metadata.get("cover_metrics") or [
@@ -506,12 +510,9 @@ def _executive(story, sty, context):
              desc + (" Không mặc định quan sát cuối là giá đóng cửa." if quality_ok else
                      " Không suy luận trạng thái toàn phiên từ dữ liệu thiếu."),
              accent=VIOLET)
-    story.append(_p(
-        "Khuyến nghị sử dụng báo cáo: kết hợp trang diễn biến, phân bố cổ phiếu và trang "
-        "chất lượng dữ liệu trước khi nhận định. Báo cáo không có mô hình dự báo lợi nhuận.",
-        sty, "small"
-    ))
-
+    # Do not append a redundant footnote after the final data-quality
+    # callout: even one extra paragraph produces a nearly empty page
+    # before the next chapter when the session has complete evidence.
 
 
 def _quick_brief(story, sty, context):
@@ -520,12 +521,31 @@ def _quick_brief(story, sty, context):
     info = market_story(rows, context["code"])
     a, d = _float(last.get("advances")), _float(last.get("declines"))
     diff = a - d if a is not None and d is not None else None
+    change = _float(last.get("index_percent_change"))
+    headline = (
+        "Chỉ số tăng, số mã tăng có chiếm ưu thế?" if change is not None and change > 0
+        else "Chỉ số giảm, số mã giảm có chiếm ưu thế?" if change is not None and change < 0
+        else "Chỉ số đi ngang hoặc thiếu biến động, độ rộng ra sao?"
+    )
+    # The brief is a shareable one-page analytical note after the cover.
+    # Slightly tighter body spacing keeps a separate caveat page from
+    # appearing while retaining the original market-story evidence.
+    sty = dict(sty)
+    sty["body"] = ParagraphStyle(
+        "pr-brief-body", parent=sty["body"], fontSize=8.4,
+        leading=12.7, spaceAfter=5,
+    )
+    sty["small"] = ParagraphStyle(
+        "pr-brief-small", parent=sty["small"], fontSize=7.6,
+        leading=11.4, spaceAfter=5,
+    )
+    sty["h"] = ParagraphStyle(
+        "pr-brief-h", parent=sty["h"], spaceBefore=6, spaceAfter=4,
+    )
     _section(
-        story, sty, "01 / TÓM TẮT DỮ LIỆU ĐÃ LƯU",
-        "Chỉ số tăng, nhưng nhiều cổ phiếu có cùng tăng?",
-        "VN-Breadth giúp kiểm tra mức đồng thuận giữa biến động chỉ số "
-        "và số lượng cổ phiếu tăng/giảm. Báo cáo dùng bản tin NEO đã lưu, "
-        "không phải giá giao dịch trực tiếp hay khuyến nghị mua/bán.",
+        story, sty, "01 / TÓM TẮT DỮ LIỆU ĐÃ LƯU", headline,
+        "VN-Breadth đối chiếu biến động chỉ số với số mã tăng/giảm "
+        "từ bản tin NEO đã lưu; không phải báo giá trực tiếp hay khuyến nghị.",
     )
     _headline_cards(story, sty, [
         ("Điểm chỉ số", _fmt(last.get("index_value"))),
@@ -543,17 +563,11 @@ def _quick_brief(story, sty, context):
     story.append(_p(info["episodes"], sty, "small"))
     story.append(_p("Nên quan sát tiếp điều gì?", sty, "h"))
     story.append(_p(info["watch"], sty, "small"))
-    story.append(_p(
-        "Website cho phép xem đồ thị, đối chiếu sau cảnh báo, tra cứu "
-        "các mã cổ phiếu đã nhận; Telegram là trợ lý đăng ký cảnh báo "
-        "và giải thích ngắn, không thay thế phân tích trên web.", sty, "small",
-    ))
     source = last.get("source_ts") or last.get("minute_bucket") or "N/A"
     story.append(_p(
-        f"Ngày phân tích {context['date']}; mốc nguồn cuối {source}; "
-        f"mẫu có {len(rows)} phút nguồn hợp lệ từ "
-        f"{context['stored_count']} bản ghi đã lưu. "
-        "Không tự lấp phút thiếu hoặc khẳng định mốc cuối là giá đóng cửa.",
+        f"Đối soát: {len(rows)} phút nguồn hợp lệ từ "
+        f"{context['stored_count']} bản ghi đã lưu; mốc cuối {source}. "
+        "Không tự lấp phút thiếu; mốc cuối chưa chắc là giá đóng cửa.",
         sty, "small",
     ))
     _callout(story, sty, "GIỚI HẠN CẦN BIẾT",
@@ -604,8 +618,12 @@ def _ticker_detail(story, sty, context):
     story.append(_p("3. Thanh khoản và giao dịch khối ngoại", sty, "h"))
     story.append(_p(result["liquidity"], sty))
     story.append(_p(result["foreign_text"], sty))
-    story.append(_p("4. Nhìn lại các mốc được ghi nhận", sty, "h"))
-    story.append(_p(result["evolution"], sty))
+    # Keep the numbered heading and its evidence on the same page.
+    # Previously the heading sat alone at the foot of a crowded page.
+    story.append(KeepTogether([
+        _p("4. Nhìn lại các mốc được ghi nhận", sty, "h"),
+        _p(result["evolution"], sty),
+    ]))
     _callout(story, sty, "GIỚI HẠN CỦA " + code,
              result["caveat"], accent=ORANGE)
 
@@ -699,7 +717,8 @@ def _history(story, sty, context):
                         else None,0),
                 "Đạt sơ bộ" if session_is_well_covered(r) else "Thiếu")
                for r in hist
-           ], proportions=[.20,.20,.18,.18,.24], cap=10)
+           ], proportions=[.20,.20,.18,.18,.24], cap=10,
+           row_padding=4)
     if len(complete) >= 5:
         start, end = complete[-5], complete[-1]
         x0,x1 = _float(start.get("index_value")),_float(end.get("index_value"))
@@ -739,9 +758,11 @@ def _history(story, sty, context):
         ))
     if len(complete) >= 2:
         x = liquidity_change(complete[-1].get("total_value"), complete[-2].get("total_value"))
-        story.append(_p("Biến động giá trị giao dịch giữa hai phiên đủ độ phủ gần nhất: "
-                        + _signed(x,2,"%") + ". Đây là so sánh quan sát cuối, "
-                        "không phải tỷ lệ dự báo thanh khoản.", sty))
+        story.append(_p(
+            "Giá trị giao dịch cuối hai phiên đủ độ phủ gần nhất: "
+            + _signed(x,2,"%") + "; không phải dự báo thanh khoản.",
+            sty, "small",
+        ))
     else:
         story.append(_p("Biến động giá trị giao dịch qua phiên: N/A vì chưa đủ "
                         "hai ngày đạt độ phủ thời gian sơ bộ.", sty, "small"))
@@ -881,6 +902,7 @@ def _timeline_strip(story, sty, rows):
         ("Tăng đồng thuận", VIOLET), ("Giảm đồng thuận", RED),
         ("Lệch pha tăng", ORANGE), ("Lệch pha giảm", colors.HexColor("#E1B154")),
         ("Trung tính", colors.HexColor("#96909D")),
+        ("Chưa phân loại", colors.HexColor("#E6DEE9")),
     ]
     for i, (name, color) in enumerate(legend):
         x = i % 3 * WIDTH/3
@@ -1425,6 +1447,11 @@ def build_premium_pdf_report(*, section, index_code, trading_date,
                  if section == "ticker" and selected_symbol else index_code),
         "date": trading_date, "kind": section,
         "tag": SUBTITLES[section],
+        # The same index/date can yield different stock universes; readers
+        # must know the selected group without waiting for the last page.
+        "group": ((membership or {}).get("group")
+                  if section in ("full", "stocks", "distribution", "ticker")
+                  else None),
         "index": _fmt(last.get("index_value")),
         "change": _signed(last.get("index_percent_change"),2,"%"),
         "breadth": _fmt(_breadth(last),1,"%"),
