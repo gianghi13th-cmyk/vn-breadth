@@ -71,7 +71,8 @@ def _fmt(x, digits=2, suffix=""):
         return "N/A"
     try:
         f = float(x)
-        return f"{f:,.{digits}f}{suffix}" if math.isfinite(f) else "N/A"
+        return (f"{f:,.{digits}f}".replace(",", "_").replace(".", ",").replace("_", ".") + suffix
+                if math.isfinite(f) else "N/A")
     except (ValueError, TypeError):
         return "N/A"
 
