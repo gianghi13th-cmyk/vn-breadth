@@ -23,6 +23,7 @@ from src.analytics.ws_deep_analysis import (
 from src.analytics.ws_breadth_analysis import session_is_well_covered
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_stock_insights import clean_stock_symbol
+from src.analytics.ws_foreign_source import foreign_source_consistency
 from src.analytics.ws_heatmap_pagination import (
     HEATMAP_PAGE_SIZE, heatmap_page_count, ordered_heatmap_items,
     slice_heatmap_page,
@@ -476,6 +477,61 @@ def render_quality_hub(query, chosen_dates, mode="light"):
             "Đạt proxy": "Có" if q["covered"] else "Không",
             "Máy nhận cuối":q["last_received"].isoformat(timespec="seconds") if q["last_received"] else "N/A",
         } for q in quality]),hide_index=True,width="stretch")
+    with st.expander("Đối soát số liệu mua/bán ròng nước ngoài từ bản tin NEO"):
+        st.caption(
+            "Đối soát tối đa 25 mã có bản tin gần nhất trong ngày được chọn. "
+            "Kiểm tra foreignNetValue = foreignBuyValue − foreignSellValue "
+            "trong raw_json nguồn đã lưu. Đây là kiểm tra phép tính và "
+            "tính nhất quán của mẫu, KHÔNG chứng thực đơn vị tiền tệ "
+            "hay số liệu toàn thị trường."
+        )
+        try:
+            raw_foreign=query(
+                """WITH last_stock AS (
+                    SELECT symbol, raw_json, ROW_NUMBER() OVER (
+                        PARTITION BY symbol ORDER BY received_at DESC,
+                        minute_bucket DESC
+                    ) AS seq
+                    FROM ws_stock_snapshots WHERE observed_date=?
+                )
+                SELECT raw_json FROM last_stock WHERE seq=1
+                ORDER BY symbol LIMIT 25""",
+                (selected,),
+            )
+            evidence=foreign_source_consistency(
+                raw_foreign.to_dict("records") if not raw_foreign.empty else []
+            )
+            a,b,c=st.columns(3)
+            a.metric("Mã đã kiểm tra",evidence["sample_count"])
+            b.metric("Phép tính khớp",evidence["matched"])
+            c.metric("Không khớp",evidence["mismatched"])
+            if evidence["mismatched"]:
+                st.warning(
+                    "Có bản tin có giá trị ròng khác giá trị mua trừ "
+                    "giá trị bán. Cần kiểm tra nguồn trước khi dùng "
+                    "các số này để diễn giải."
+                )
+            elif evidence["checked"]:
+                st.success(
+                    "Các bản tin có đủ ba trường trong mẫu đều "
+                    "khớp về phép tính. Chưa thể kết luận đơn vị "
+                    "tiền tệ hoặc độ phủ toàn thị trường."
+                )
+            else:
+                st.info(
+                    "Mẫu không có đủ ba trường mua, bán và mua/bán ròng "
+                    "để kiểm tra phép tính; không tự suy ra tính đúng đắn."
+                )
+            if evidence["missing"]:
+                st.caption(
+                    f"{evidence['missing']} bản tin không có đủ trường "
+                    "hoặc JSON nguồn hợp lệ để đối chiếu."
+                )
+        except sqlite3.Error:
+            st.info(
+                "Chưa đọc được bản tin stockInfo gốc để đối soát; "
+                "việc hiển thị các chỉ số thị trường vẫn tiếp tục."
+            )
     newest=daily.sort_values("last_received").iloc[-1]
     try:
         latest=datetime.fromisoformat(str(newest["last_received"]))
