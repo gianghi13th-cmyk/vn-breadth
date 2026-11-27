@@ -123,6 +123,6 @@ class DailySummaryTests(TestCase):
         msg=short_brief(reader,datetime(2026,11,27,19,0,tzinfo=TZ),"VNINDEX")
         self.assertIn(market_story(sample,"VNINDEX")["key_finding"],msg)
         self.assertIn("/why VNINDEX",msg)
-        self.assertIn("/open VNINDEX",msg)
+        self.assertIn("/chart VNINDEX",msg)
         self.assertIn("/watchlist",msg)
         self.assertLess(len(msg),3900)
