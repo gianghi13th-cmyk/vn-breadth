@@ -178,7 +178,7 @@ def explain_last_signal(reader,now,code):
             "trong dữ liệu đã lưu. Điều này không chứng minh toàn phiên "
             "chắc chắn không có lệch pha.\n\n"
             "Đọc nhanh: "+story["snapshot"]+"\n"
-            "Vào website để xem đầy đủ biểu đồ và độ phủ dữ liệu."
+            f"Gõ /chart {code} để nhận biểu đồ hoặc /quality để xem độ phủ dữ liệu."
         )
     event=events[-1]
     beginning=event["start"]
@@ -218,7 +218,8 @@ def explain_last_signal(reader,now,code):
         "hay thị trường sắp đảo chiều chỉ từ các số trên.\n\n"
         "4. TRẠNG THÁI QUAN SÁT HIỆN CÓ\n"
         +freshness+"\n"+story["snapshot"]+"\n\n"
-        "Mở website để đối chiếu biểu đồ, ngày/giờ và các khoảng thiếu dữ liệu."
+        f"Gõ /chart {code} để đối chiếu biểu đồ, /alerts {code} "
+        "để xem lịch sử đợt và /quality để xem những khoảng thiếu dữ liệu."
     )
 
 
@@ -249,8 +250,10 @@ def short_brief(reader,now,code):
           "độ rộng từ đầu đến cuối mẫu và kiểm tra mốc chưa đủ dữ liệu.\n")
         +f"📊 /breadth {code} — xem độ rộng và số mốc hợp lệ.\n"
         +f"❓ /why {code} — giải thích đợt gần nhất (nếu có).\n"
-        +f"🌐 /open {code} — hướng dẫn mở website nếu bạn có quyền truy cập.\n"
+        +f"📈 /chart {code} — nhận biểu đồ ngay trong Telegram.\n"
+        +"🧩 /quality — kiểm tra mốc thiếu trong dữ liệu.\n"
         +"📋 /watchlist — xem đăng ký thông báo.\n\n"
-        "Bot giúp phát hiện điểm cần tìm hiểu, không thay thế nghiên cứu "
-        "trên website và không phải khuyến nghị mua/bán."
+        "Bot giúp phát hiện điểm cần tìm hiểu từ dữ liệu đã lưu; "
+        "không thay thế việc tự kiểm chứng dữ liệu và "
+        "không phải khuyến nghị mua/bán."
     )
