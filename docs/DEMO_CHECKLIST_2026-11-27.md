@@ -14,8 +14,9 @@
   VNINDEX/VN30 tại phút chung và trang chất lượng dữ liệu.
 - **Báo cáo PDF**: bản nhanh, chuyên sâu và theo mã, cùng phương pháp
   diễn giải với website.
-- **Telegram Market Companion**: cảnh báo theo đăng ký, giải thích ngắn
-  và dẫn người dùng về web (chỉ có link công khai khi cấu hình HTTPS).
+- **Telegram Market Companion**: cảnh báo theo đăng ký; /brief, /chart,
+  /why, /alerts và /stock hoạt động độc lập trong chat. Bot không phát
+  link về website, kể cả website được chia sẻ qua HTTPS.
 
 Không khẳng định đủ toàn HOSE, không hiển thị MA20/50/200 thiếu dữ liệu,
 không có Buy/Sell/Hold và không suy ra thanh khoản là dòng tiền mới vào.
@@ -46,15 +47,34 @@ cho đối tượng ngoài phạm vi đồ án.
 
 ## 3. Cập nhật và kiểm thử trên VPS
 
-Tại `/root/neo-api-project`, sau khi dừng tiến trình Streamlit đang chạy:
+Tại `/root/neo-api-project` trên VPS đã có dịch vụ systemd cho web và bot.
+Không khởi động thêm Streamlit thủ công vì sẽ trùng cổng 8502:
 
 ```bash
 GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519_vn_breadth -o IdentitiesOnly=yes" git pull --ff-only origin main
 .venv/bin/python -m unittest discover -s tests -p "test_*.py" -q
-.venv/bin/python -m streamlit run src/app/ws_dashboard.py --server.address 127.0.0.1 --server.port 8502 --server.headless true
+sudo systemctl restart vn-breadth-streamlit.service
+sudo systemctl restart vn-breadth-telegram-assistant.service
+systemctl is-active vn-breadth-streamlit.service vn-breadth-telegram-assistant.service
 ```
 
-Không chạy hai Streamlit trên cùng cổng. Kiểm tra dịch vụ thu thập:
+Website được Caddy reverse proxy từ HTTPS sang Streamlit chỉ nghe tại
+127.0.0.1:8502. Mật khẩu HTTP Basic Auth lưu bằng hash trong Caddyfile,
+không commit mật khẩu hay file cấu hình này vào repo. Phải kiểm tra:
+
+```bash
+curl -fsS http://127.0.0.1:8502/_stcore/health
+# Không cung cấp tài khoản: HTTPS nên trả 401.
+curl -sS -o /dev/null -w '%{http_code}\n' https://42-96-12-204.sslip.io
+systemctl is-active caddy vn-breadth-streamlit.service
+sudo ss -ltnp | grep ':8502'
+```
+
+Từ thiết bị ngoài VPS, kiểm tra màn hình đăng nhập và thử mở các trang;
+không gửi thông tin đăng nhập trong video hoặc log. Chỉ xem HTTP 401 từ
+VPS chưa chứng minh mọi thiết bị bên ngoài truy cập thành công.
+Cổng 8502 không được public. Không chạy hai Streamlit trên cùng cổng.
+Kiểm tra dịch vụ thu thập:
 ```bash
 sudo systemctl status vn-breadth-ws.service --no-pager -l
 sudo journalctl -u vn-breadth-ws.service -n 40 --no-pager
@@ -94,15 +114,23 @@ mốc cuối phiên còn lưu không phải lỗi realtime.
 2. **Overview / Market:** tính lại Breadth Ratio từ `A/(A+D)`,
    không lấy `A/(A+D+N)`. Xem nhận định cả phiên và phút nguồn thiếu.
 3. **Stocks:** chọn mã FPT, ABT; chọn trang cuối bản đồ nhiệt; đổi mã
-   chỉ có một bộ biểu đồ. Xem `?page=stocks&symbol=FPT` từ Telegram.
+   chỉ có một bộ biểu đồ. Thử tra cứu trực tiếp trên web, sau đó đối
+   chiếu nội dung `/stock FPT` trong Telegram (bot không gửi link web).
 4. **Quality:** so nguồn, mốc thu, số bản ghi trùng và tính nhất quán
    các trường mua/bán ròng nước ngoài.
 5. **PDF:** chọn cùng ngày/chỉ số/nhóm, so điểm, % đổi, A−D,
    số bản tin hợp lệ và lời giải thích với website.
-6. **Telegram:** thử `/brief VNINDEX`, `/why VN30`, `/watchlist`.
+6. **Telegram:** thử `/start`, `/brief VNINDEX`, `/chart VN30`,
+   `/stock FPT`, `/why VN30`, `/watchlist` và `/quality`.
+   Đảm bảo website không còn mô tả `/open` là link công khai.
    Thông báo tự động chỉ đến người đã đăng ký, khi timer hoạt động.
 7. **VPS:** kiểm tra RAM/CPU, hoạt động collector, trạng thái Streamlit,
    quyền dữ liệu NEO và không lộ secrets.
+
+8. **Nộp đồ án:** PDF phân tích phiên do web xuất **không thay thế**
+   báo cáo cuối kỳ 8–12 trang khuyến nghị theo đề. Chuẩn bị báo cáo
+   thiết kế sản phẩm riêng, ZIP/đường dẫn nguồn và bản ghi demo.
+   Rà lại tài liệu có thể công bố và quyền phân phối lại dữ liệu NEO.
 
 Chỉ sau nghiệm thu trên VPS mới có thể khẳng định đã kiểm chứng
 vận hành thực tế; GitHub CI là kiểm thử offline.

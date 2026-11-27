@@ -235,5 +235,12 @@ class TelegramWebIntegrationTests(TestCase):
         self.assertIn("VN-Breadth Market Companion",page)
         self.assertIn("Bật theo dõi VNINDEX",page)
         self.assertIn("bot_deep_link(username",page)
+        # The website's Telegram guide must not revive legacy /open links
+        # or claim that /stock FPT merely redirects to the website.
+        self.assertNotIn("/open VNINDEX",page)
+        self.assertIn("/chart VNINDEX",page)
+        self.assertIn("/stock FPT",page)
+        self.assertIn("bot phân tích ngay trong chat",page)
+        self.assertIn("Bot không phát link dẫn về website",page)
         self.assertNotIn("VNBREADTH_TELEGRAM_TOKEN",page)
         self.assertNotIn("VNBREADTH_TELEGRAM_CHAT_ID",page)

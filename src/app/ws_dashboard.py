@@ -688,24 +688,56 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 ) ORDER BY minute_bucket
             """, (chosen_index, chosen_index, chosen_date))
             event_rows = events_df.to_dict("records") if not events_df.empty else []
-            pdf_bytes = build_section_pdf(
-                section=report_section,
-                index_code=chosen_index, trading_date=chosen_date,
-                index_rows=(raw_index_rows if raw_index_rows is not None
-                            else df.to_dict("records")),
-                history_rows=report_history,
-                stock_rows=pdf_stock_rows, membership=catalog_info,
-                compare_rows=comparison_rows, event_rows=event_rows,
-                selected_symbol=selected_pdf_symbol,
-                stock_detail_rows=detail_stock_rows,
+            # Public authenticated demo, 2GB VPS: building a full PDF on
+            # every 30-second fragment rerun wastes CPU and memory. Generate
+            # only when the visitor explicitly asks, and invalidate old bytes
+            # when their filters or the latest observed source point change.
+            raw_count = len(raw_index_rows) if raw_index_rows is not None else len(df)
+            last_source = str(df.iloc[-1].get("source_ts", "")) if not df.empty else ""
+            report_signature = (
+                chosen_date, chosen_index, group_choice, report_section,
+                selected_pdf_symbol, raw_count, last_source,
+                len(report_history), len(pdf_stock_rows),
+                len(comparison_rows), len(event_rows), len(detail_stock_rows),
             )
-            st.download_button(
-                "📄 Tải PDF: " + report_label,
-                data=pdf_bytes,
-                file_name=f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}.pdf",
-                mime="application/pdf",
-                key=f"ws_pdf_{chosen_date}_{chosen_index}_{group_choice}_{report_section}",
-            )
+            ready = st.session_state.get("vb_report_pdf_ready")
+            if ready is not None and ready[0] != report_signature:
+                st.session_state.pop("vb_report_pdf_ready", None)
+                ready = None
+            if st.button(
+                "🛠️ Tạo PDF từ dữ liệu đã chọn",
+                key="ws_generate_pdf",
+                type="primary",
+            ):
+                with st.spinner("Đang dựng PDF từ các bản tin đã lưu…"):
+                    pdf_bytes = build_section_pdf(
+                        section=report_section,
+                        index_code=chosen_index, trading_date=chosen_date,
+                        index_rows=(raw_index_rows if raw_index_rows is not None
+                                    else df.to_dict("records")),
+                        history_rows=report_history,
+                        stock_rows=pdf_stock_rows, membership=catalog_info,
+                        compare_rows=comparison_rows, event_rows=event_rows,
+                        selected_symbol=selected_pdf_symbol,
+                        stock_detail_rows=detail_stock_rows,
+                    )
+                st.session_state["vb_report_pdf_ready"] = (
+                    report_signature, pdf_bytes
+                )
+                ready = st.session_state["vb_report_pdf_ready"]
+            if ready is not None:
+                st.download_button(
+                    "📄 Tải PDF: " + report_label,
+                    data=ready[1],
+                    file_name=f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}.pdf",
+                    mime="application/pdf",
+                    key=f"ws_pdf_{chosen_date}_{chosen_index}_{group_choice}_{report_section}",
+                )
+            else:
+                st.caption(
+                    "Chọn loại báo cáo rồi bấm Tạo PDF. Hệ thống không tự "
+                    "dựng lại PDF mỗi 30 giây khi trang làm mới, để giảm tải VPS."
+                )
     except (sqlite3.Error, ValueError, RuntimeError, ImportError, OSError) as exc:
         st.error(f"Không chuẩn bị được dữ liệu cổ phiếu / báo cáo PDF: {exc}")
 

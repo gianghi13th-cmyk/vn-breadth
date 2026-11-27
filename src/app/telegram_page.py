@@ -22,10 +22,10 @@ def render_telegram_teaser(mode="light"):
         with left:
             st.markdown("#### 🔔 Để Telegram canh thị trường giúp bạn")
             st.write(
-                "Xem biểu đồ và nghiên cứu sâu tại VN-Breadth Website. "
-                "Nếu muốn không bỏ lỡ những đợt lệch pha, hãy chủ động bật "
-                "cảnh báo qua Telegram. Bot sẽ nhắc khi có tín hiệu đủ điều kiện, "
-                "giải thích bằng số liệu và dẫn về đúng trang phân tích."
+                "Website giúp bạn lọc dữ liệu, xem nhiều biểu đồ và tải báo cáo PDF. "
+                "Telegram có thể đọc nhanh thị trường, gửi biểu đồ và tra cứu mã "
+                "ngay trong chat. Nếu muốn được nhắc khi có lệch pha đủ điều kiện, "
+                "hãy chủ động bật cảnh báo với /watch VNINDEX hoặc /watch VN30."
             )
             st.caption(
                 "Chỉ gửi tin cho người đã tự đăng ký. "
@@ -60,10 +60,10 @@ def render_telegram_page():
     username,verified_at=_identity()
     st.markdown("### 🔔 VN-Breadth Market Companion")
     st.write(
-        "Trang web là nơi xem dữ liệu, biểu đồ, tìm mã cổ phiếu và kiểm chứng "
-        "từng phép tính. **Telegram không thay thế các chức năng ấy**: "
-        "bot chỉ theo dõi giúp bạn, chọn lọc việc đáng chú ý và giải thích "
-        "vì sao có cảnh báo. Khi cần xem kỹ, bot dẫn bạn về website."
+        "**Website** phù hợp để nghiên cứu nhiều trang, kiểm chứng biểu đồ "
+        "và xuất PDF. **Telegram** là kênh sử dụng độc lập để đọc bản tin, "
+        "nhận biểu đồ, tra cứu một mã đã lưu và đăng ký cảnh báo lệch pha. "
+        "Bot không yêu cầu mở website hoặc có đường link công khai."
     )
 
     if username:
@@ -118,8 +118,8 @@ def render_telegram_page():
     a,b=st.columns(2)
     with a:
         _action(username,"📝 Tóm tắt VNINDEX",
-                "Bản tin dễ đọc về chỉ số, mức lan tỏa và các đợt lệch pha "
-                "đã ghi nhận; không thay thế báo cáo web.",
+                "Bản tin dễ đọc về chỉ số, độ rộng, những đợt lệch pha "
+                "đã ghi nhận và giới hạn dữ liệu.",
                 "brief_vnindex","Đọc bản tin VNINDEX")
     with b:
         _action(username,"📝 Tóm tắt VN30",
@@ -127,21 +127,23 @@ def render_telegram_page():
                 "thành một nhận định thiếu căn cứ.",
                 "brief_vn30","Đọc bản tin VN30")
 
-    st.markdown("#### Cách liên kết hai sản phẩm")
+    st.markdown("#### Cách sử dụng hai kênh cùng nhau")
     st.write(
-        "Khi có cảnh báo, bot hướng dẫn dùng **/why VNINDEX** hoặc "
-        "**/why VN30** để hiểu nhanh. Từ đó dùng **/open VNINDEX** "
-        "hay **/open VN30** để đến trang kiểm chứng trên website. "
-        "Muốn tìm một mã cổ phiếu như FPT, gõ **/stock FPT**: "
-        "bot dẫn đến khu tra cứu của website, chứ không nhồi cả biểu đồ vào chat."
+        "Khi có cảnh báo, mở **/why VNINDEX** hoặc **/why VN30** để hiểu "
+        "bằng chứng; gõ **/chart VNINDEX** hoặc **/chart VN30** để xem "
+        "biểu đồ ngay trong Telegram; dùng **/alerts VNINDEX** hoặc "
+        "**/alerts VN30** để đối chiếu các đợt đã ghi nhận. "
+        "Muốn xem giá nguồn và bối cảnh của FPT, gõ **/stock FPT**: "
+        "bot phân tích ngay trong chat nếu VPS đã lưu bản tin mã đó. "
+        "Website vẫn có bảng chi tiết, bộ lọc và PDF để kiểm tra sâu hơn."
     )
     with st.expander("Các lệnh kỹ thuật và cách hủy đăng ký"):
         st.write(
             "Gõ /watchlist để xem chỉ số đã đăng ký; /mute ALL để hủy hết. "
-            "Người muốn đối chiếu số liệu có thể dùng lệnh cũ /market, "
-            "/breadth VNINDEX, /alerts VN30, /chart VN30, /news, "
-            "/quality hoặc /status. Biểu đồ Telegram được gửi khi "
-            "bạn chủ động gọi /chart; tra cứu toàn diện thuộc về website."
+            "Các lệnh có ích: /brief VNINDEX, /breadth VNINDEX, "
+            "/alerts VN30, /chart VN30, /stock FPT, /market, /compare, "
+            "/news, /quality và /status. Biểu đồ Telegram được gửi khi "
+            "bạn chủ động gọi /chart; số liệu lấy từ các bản tin đã lưu."
         )
 
     st.info(
@@ -152,9 +154,8 @@ def render_telegram_page():
         "đang hoạt động, có dữ liệu hợp lệ và tín hiệu đủ điều kiện."
     )
     st.caption(
-        "Đường dẫn từ bot về website chỉ hoạt động công khai nếu quản trị viên "
-        "cấu hình tên miền HTTPS hợp lệ. Khi web chỉ mở qua VS Code Port Forward, "
-        "bot giải thích cách mở riêng thay vì gửi localhost như liên kết công khai. "
-        "Chỉ dùng dữ liệu NEO đã lưu và tin tức dẫn nguồn; không phải "
-        "báo giá trực tiếp hoặc khuyến nghị giao dịch."
+        "Bot không phát link dẫn về website, ngay cả khi web có HTTPS. "
+        "Mỗi kênh truy cập riêng, dùng phân tích trên những bản tin NEO "
+        "đã lưu và tin RSS dẫn nguồn. Không phải bảng giá trực tiếp "
+        "hoặc khuyến nghị giao dịch."
     )
