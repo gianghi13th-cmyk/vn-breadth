@@ -280,7 +280,8 @@ def render_overview(df: pd.DataFrame, last, chosen_date: str, chosen_index: str)
         pass
 
     st.caption("Tất cả chỉ số phản ánh lần quan sát cuối của ngày được chọn; không mặc định là giá đóng cửa nếu phiên thiếu dữ liệu.")
-    render_market_insight(df, last)
+    render_market_insight(df, last,
+                          normalise_theme(st.query_params.get("theme", "light")))
     render_health_card(df)
 
 
@@ -736,6 +737,8 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 tagged = report_section in ("full", "stocks", "distribution", "ticker")
                 pdf_filename = (
                     f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}"
+                    + (f"_{selected_pdf_symbol}"
+                       if report_section == "ticker" and selected_pdf_symbol else "")
                     + (f"_{stock_group_slug}" if tagged else "") + ".pdf"
                 )
                 st.download_button(
@@ -790,6 +793,12 @@ def dashboard():
         return
     if page == "telegram":
         render_telegram_page()
+        render_footer(mode)
+        return
+    if page == "news":
+        # Headlines are fetched from independent RSS sources; an absent or
+        # invalid market SQLite file must not hide the news page.
+        render_news_page()
         render_footer(mode)
         return
     if not DB_PATH.is_file():
@@ -919,8 +928,6 @@ def dashboard():
         render_event_validation(query, df, chosen_index, chosen_date, mode)
     elif page == "investigation":
         render_investigation(df, chosen_index)
-    elif page == "news":
-        render_news_page()
 
     st.caption(
         "Nghiên cứu học thuật, không phải khuyến nghị đầu tư. "
