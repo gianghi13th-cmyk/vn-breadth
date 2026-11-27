@@ -98,7 +98,8 @@ def as_float(value):
 
 def number(value, decimals: int = 2) -> str:
     value = as_float(value)
-    return "N/A" if value is None else f"{value:,.{decimals}f}"
+    return ("N/A" if value is None else
+            f"{value:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", "."))
 
 
 def chart_theme() -> dict:
