@@ -565,9 +565,9 @@ def _quick_brief(story, sty, context):
     story.append(_p(info["watch"], sty, "small"))
     source = last.get("source_ts") or last.get("minute_bucket") or "N/A"
     story.append(_p(
-        f"Đối soát: {len(rows)} phút nguồn hợp lệ / "
-        f"{context['stored_count']} bản ghi, mốc cuối {source}. "
-        "Phút thiếu không được nội suy; mốc cuối chưa chắc là giá đóng cửa.",
+        f"Đối soát: {len(rows)} phút nguồn hợp lệ từ "
+        f"{context['stored_count']} bản ghi đã lưu; mốc cuối {source}. "
+        "Không tự lấp phút thiếu; mốc cuối chưa chắc là giá đóng cửa.",
         sty, "small",
     ))
     _callout(story, sty, "GIỚI HẠN CẦN BIẾT",
