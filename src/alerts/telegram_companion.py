@@ -235,13 +235,22 @@ def short_brief(reader,now,code):
         "Ý NGHĨA\n"+story["meaning"]+"\n\n"
         "ĐIỂM ĐÁNG CHÚ Ý KHI NHÌN CẢ PHIÊN\n"
         +story["key_finding"]+"\n"
-        +f"{story['divergent_count']}/{story['total']} mốc lưu được có lệch pha; "
+        +f"{story['divergent_count']}/{story['classified_count']} mốc "
+        "được phân loại có lệch pha; "
         +f"{story['episode_count']} đợt từ hai bản tin trở lên. "
-        +"Đếm theo bản tin nguồn, không phải thời lượng tín hiệu.\n\n"
+        "Đếm theo bản tin nguồn, không phải thời lượng tín hiệu.\n"
+        +story["coverage_note"]+"\n\n"
         "BẠN CÓ THỂ LÀM GÌ TIẾP?\n"
-        +f"❓ /why {code} — hỏi vì sao bot nhận diện lệch pha.\n"
-        +f"🌐 /open {code} — xem biểu đồ, thời điểm và độ phủ trên website.\n"
-        +"📋 /watchlist — xem các chỉ số đang đăng ký nhận thông báo.\n\n"
+        +("Trong mẫu có mốc lệch pha: hãy mở /alerts "+code+
+          " để xem đợt nào xảy ra, rồi /why "+code+
+          " để hiểu bằng chứng và giới hạn.\n"
+          if story["divergent_count"] else
+          "Chưa thấy lệch pha ở các mốc phân loại được: hãy đối chiếu "
+          "độ rộng từ đầu đến cuối mẫu và kiểm tra mốc chưa đủ dữ liệu.\n")
+        +f"📊 /breadth {code} — xem độ rộng và số mốc hợp lệ.\n"
+        +f"❓ /why {code} — giải thích đợt gần nhất (nếu có).\n"
+        +f"🌐 /open {code} — hướng dẫn mở website nếu bạn có quyền truy cập.\n"
+        +"📋 /watchlist — xem đăng ký thông báo.\n\n"
         "Bot giúp phát hiện điểm cần tìm hiểu, không thay thế nghiên cứu "
         "trên website và không phải khuyến nghị mua/bán."
     )
