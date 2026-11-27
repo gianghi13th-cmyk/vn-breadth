@@ -96,6 +96,8 @@ def render_market_insight(df, last):
         else:
             st.info(story["meaning"])
 
+    st.markdown("#### Điểm đáng chú ý khi nhìn cả phiên")
+    st.info(story["key_finding"])
     st.markdown("#### Diễn biến trong phiên: những gì dữ liệu thực sự cho thấy")
     st.write(story["session"])
     c1,c2,c3 = st.columns(3)
@@ -369,11 +371,20 @@ def render_stock_distribution(
             st.info("Bản ghi chưa có giá trị giao dịch hợp lệ.")
     with tab_c:
         st.metric("Mã có trường giá trị ròng NĐTNN hợp lệ",stats["foreign_count"])
-        st.metric("Tổng giá trị ròng trong mẫu có dữ liệu",
-                  "N/A" if stats["foreign_total"] is None else
-                  f'{stats["foreign_total"]/1e9:+,.2f} tỷ đồng')
-        st.caption("Đơn vị tỷ đồng được trình bày theo giả định trường foreignNetValue "
-                   "của NEO biểu thị VND; cần đối chiếu tài liệu schema trước khi suy luận dòng tiền.")
+        total_foreign=stats["foreign_total"]
+        number=(f"{total_foreign/1e9:+,.2f}".replace(",","_")
+                .replace(".",",").replace("_",".")
+                if total_foreign is not None else None)
+        st.metric("Giá trị ròng khối ngoại trong mẫu",
+                  number+" tỷ đồng" if number is not None else "N/A")
+        st.caption(
+            "Giá trị cộng từ các mã đã có bản tin, KHÔNG phải số liệu toàn sàn. "
+            "Đơn vị tỷ đồng tạm quy đổi từ foreignNetValue theo ví dụ "
+            "stockInfo chính thức của NEO: số ròng = giá trị mua trừ giá trị bán. "
+            "Tài liệu chưa ghi rõ đơn vị riêng trong bảng trường; "
+            "cần đối chiếu payload thực tế. Không coi đây là vốn mới đổ vào thị trường. "
+            "[Tài liệu NEO](https://neoinvest.vpbanks.com.vn/neo-openapi/docs/streaming/market-stream)."
+        )
         if stats["foreign_count"]:
             left,right=st.columns(2)
             for col,heading,key in ((left,"Mua ròng","foreign_positive"),
