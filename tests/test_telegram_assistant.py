@@ -135,7 +135,8 @@ class TelegramAssistantTests(TestCase):
         self.assertEqual(set(buttons),{
             "/watch VNINDEX","/watch VN30","/why VNINDEX","/why VN30",
             "/brief VNINDEX","/brief VN30",
-            "/open VNINDEX","/open VN30",
+            "/chart VNINDEX","/chart VN30",
+            "/alerts VNINDEX","/alerts VN30",
             "/watchlist","/mute ALL","/help","/start"
         })
         self.assertEqual(keyboard["keyboard"][0],
