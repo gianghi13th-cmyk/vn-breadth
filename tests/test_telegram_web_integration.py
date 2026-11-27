@@ -107,7 +107,7 @@ class TelegramWebIntegrationTests(TestCase):
             self.assertIn(WELCOME,response)
             self.assertLess(len(response),3900)
         response=command_response("/start market",reader,Cache(),NOW)
-        self.assertIn("TỪ WEBSITE: TÓM TẮT THỊ TRƯỜNG",response)
+        self.assertIn("THÔNG TIN BẠN ĐÃ CHỌN: TÓM TẮT THỊ TRƯỜNG",response)
         self.assertIn("VNINDEX",response)
         self.assertIn("VN30",response)
         self.assertEqual(command_response("/start invalid",reader,Cache(),NOW),
@@ -169,7 +169,8 @@ class TelegramWebIntegrationTests(TestCase):
         commands={c for c,_ in COMMANDS}
         for route in ("/watch VNINDEX","/watch VN30",
                       "/why VNINDEX","/why VN30","/brief VNINDEX",
-                      "/brief VN30","/open VNINDEX","/open VN30",
+                      "/brief VN30","/chart VNINDEX","/chart VN30",
+                      "/alerts VNINDEX","/alerts VN30",
                       "/watchlist","/mute ALL","/help","/start"):
             self.assertIn(route,buttons)
             self.assertIn(route.split()[0].lstrip("/"),commands)
@@ -180,10 +181,9 @@ class TelegramWebIntegrationTests(TestCase):
                          ["/why VNINDEX","/why VN30"])
         self.assertEqual(welcome_keyboard()["keyboard"][2],
                          ["/brief VNINDEX","/brief VN30"])
-        # Detailed analytics/PNG commands remain accessible by typing,
-        # but are not duplicated as first-class website-like shortcuts.
-        for hidden in ("market","breadth","alerts","chart","compare","news",
-                       "quality","status","website","stock"):
+        # Advanced commands remain available without requiring a website.
+        for hidden in ("market","breadth","compare","news",
+                       "quality","status","stock"):
             self.assertIn(hidden,commands)
         self.assertIn("/compare",HELP)
 

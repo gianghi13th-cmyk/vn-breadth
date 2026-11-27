@@ -339,13 +339,17 @@ attribution, forecast or a same-trade-time claim. NEO's stockInfo
 closePrice may mean latest matched price during a session, not official
 closing price. The stock chart is not a candle chart.
 
-**Telegram Market Companion:** Its main keyboard now emphasizes
-`/watch VNINDEX|VN30` (opt-in), `/why VNINDEX|VN30` (explain the latest
-recorded divergence), `/brief VNINDEX|VN30` (short source-grounded recap),
-`/open VNINDEX|VN30` (a link to a web evidence page if HTTPS configured),
-`/stock FPT` (the web lookup, not another price dashboard), `/watchlist`
-and `/mute ALL`. The older technical commands remain usable manually;
-PNG plots are sent **only** for explicit `/chart ...` requests.
+**Telegram Market Companion (no public website required):** The main
+two-column keyboard emphasizes `/watch VNINDEX|VN30` (opt-in),
+`/brief VNINDEX|VN30`, `/chart VNINDEX|VN30`, `/why VNINDEX|VN30`,
+`/alerts VNINDEX|VN30`, `/watchlist` and `/mute ALL`. A validated
+`/stock FPT` reads a bounded set of previously stored stock snapshots
+directly from SQLite in **read-only mode**, with matching *same-day*
+VNINDEX observations for a non-predictive comparison. Missing symbols
+receive an explicit no-data explanation, not an invented quote.
+Telegram photo charts are sent only for explicit `/chart ...` requests.
+The legacy `/open` and `/website` commands return bot-native guidance
+and never require HTTPS or generate a public website link.
 
 Subscriber preferences are in data/telegram_subscriptions.db, created
 locally with file mode 0600, and contain only numeric Telegram private-chat
@@ -358,11 +362,14 @@ each chat+notice has its own deduplication record. Guests receive no pushes
 by default. The original admin notifications continue independently.
 Blocked chats are removed from subscriptions.
 
-Public links to the web require a real HTTPS domain in the existing
-private VNBREADTH_PUBLIC_WEB_URL environment variable. Otherwise the bot
-explains how the operator can view their port-forwarded site privately;
-it never treats localhost as public. Date/index/symbol query arguments are
-strictly allowlisted.
+The Streamlit website stays private on the VPS and can be opened
+through VS Code Remote-SSH Port Forward (127.0.0.1:8502).
+**Do not configure a public HTTPS URL just for Telegram.** The web URL
+validation helper remains independently tested for safe future reuse,
+but the Telegram user-facing commands do not expose web URLs, including
+if an old HTTPS environment variable was left configured.
+The website may still display a public t.me deep link to this bot;
+that does not make the website public.
 
 Deployment: git pull, run `python -m unittest discover -s tests -p 'test_*.py' -q`
 using .venv/bin/python, then restart both the interactive Telegram assistant

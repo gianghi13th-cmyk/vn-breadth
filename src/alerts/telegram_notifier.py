@@ -21,7 +21,6 @@ from src.analytics.ws_product_features import investigate_events, market_health,
 from src.analytics.ws_editorial_insights import market_story
 from src.analytics.ws_deep_analysis import STATE_NAMES, market_explanation
 from src.alerts.telegram_companion import SubscriptionStore, SUBSCRIPTIONS_DB
-from src.alerts.telegram_web_bridge import public_dashboard_link
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 ROOT = Path(__file__).resolve().parents[2]
@@ -95,16 +94,9 @@ def build_alert_message(index_code, event, latest_source, *,
         f" · Bot kiểm tra lúc {generated_at.astimezone(TZ):%H:%M}"
         if generated_at is not None and generated_at.tzinfo is not None else ""
     )
-    destination = public_dashboard_link(
-        os.environ.get("VNBREADTH_PUBLIC_WEB_URL", ""),
-        "events", trading_date=started.date().isoformat(),
-        index_code=index_code,
-    )
     link = (
-        "\n🌐 Xem nhật ký và biểu đồ trên website: " + destination
-        if destination else
-        f"\n🌐 /open {index_code} — hướng dẫn mở phân tích web "
-        "khi có địa chỉ HTTPS công khai."
+        f"\n4. /quality — kiểm tra độ phủ và khoảng thiếu dữ liệu; "
+        f"/stock FPT — đối chiếu một mã đã lưu nếu cần."
     )
     return (
         f"🔔 VN-Breadth | CẢNH BÁO LỆCH PHA {index_code}\n"
@@ -151,14 +143,9 @@ def build_daily_summary(index_code, health, day, *, rows=None):
     valid=int(health.get("valid_breadth_minutes") or 0)
     total=int(health.get("eligible_minutes") or 0)
     divergent=int(health.get("divergent_minutes") or 0)
-    url=public_dashboard_link(
-        os.environ.get("VNBREADTH_PUBLIC_WEB_URL",""),
-        "overview",trading_date=day,index_code=index_code,
-    )
     link=(
-        "\n🌐 Mở website để xem biểu đồ và kiểm chứng nguồn: "+url
-        if url else
-        "\n🌐 Xem biểu đồ trên website: /open "+index_code
+        f"\n📈 Xem biểu đồ ngay trong Telegram: /chart {index_code}"
+        "\n🧩 Đối chiếu mốc thiếu và độ phủ: /quality"
     )
     try:
         day_text=datetime.fromisoformat(day).strftime("%d/%m/%Y")
@@ -197,7 +184,7 @@ def build_daily_summary(index_code, health, day, *, rows=None):
         "🎯 BẢN TIN NÀY GIÚP GÌ CHO BẠN?\n"
         "Kiểm tra xem chiều biến động của chỉ số có được số đông cổ phiếu "
         "ủng hộ hay không; nhận biết khi điểm chỉ số và độ rộng trái chiều; "
-        "biết điều gì cần xem kỹ hơn trên website.\n\n"
+        "biết cần kiểm tra mốc nào bằng các lệnh ngay trong Telegram.\n\n"
         "📍 MỐC NGUỒN GẦN NHẤT\n"
         +observation+"\n\n"
         "🧠 Ý NGHĨA ĐỐI VỚI NGƯỜI THEO DÕI\n"

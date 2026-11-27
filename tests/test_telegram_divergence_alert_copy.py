@@ -49,7 +49,7 @@ class DivergenceAlertCopyTests(TestCase):
         self.assertIn("không xác nhận",msg.lower())
         self.assertIn("/alerts VNINDEX",msg)
         self.assertIn("/why VNINDEX",msg)
-        self.assertIn("/open VNINDEX",msg)
+        self.assertIn("/quality",msg)
         self.assertIn("không phải khuyến nghị mua/bán",msg)
         self.assertLess(len(msg),3900)
 
@@ -84,15 +84,15 @@ class DivergenceAlertCopyTests(TestCase):
                 "https://vnbreadth.example.com/?token=SHOULD_NOT_APPEAR&theme=dark",
         }):
             msg=build_alert_message("VNINDEX",e,e["end"])
-        self.assertIn("page=events",msg)
-        self.assertIn("date=2026-11-25",msg)
-        self.assertIn("index=VNINDEX",msg)
+        self.assertIn("/chart VNINDEX",msg)
+        self.assertIn("/quality",msg)
+        self.assertNotIn("vnbreadth.example.com",msg)
         self.assertNotIn("SHOULD_NOT_APPEAR",msg)
         self.assertNotIn("localhost",msg)
         with patch.dict(os.environ,{"VNBREADTH_PUBLIC_WEB_URL":
                                      "http://localhost:8502"}):
             msg=build_alert_message("VNINDEX",e,e["end"])
-        self.assertIn("/open VNINDEX",msg)
+        self.assertIn("/quality",msg)
         self.assertNotIn("http://localhost",msg)
 
     def test_alert_eligibility_and_dedup_keys_unchanged(self):
