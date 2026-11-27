@@ -70,6 +70,8 @@ def render_home_snapshot(query):
                 st.write(summary["change"])
                 st.write("**Độ rộng:** "+summary["breadth"])
                 st.write(summary["meaning"])
+                st.markdown("**Điểm đáng chú ý khi xem cả phiên**")
+                st.write(summary["key_finding"])
                 st.caption(f"Bản tin nguồn: {summary['source_time']}. "
                            f"{summary['source_rows']} phút có dữ liệu trong mẫu.")
                 with st.expander("Trong phiên có gì đáng chú ý?"):
