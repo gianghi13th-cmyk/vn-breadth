@@ -1,0 +1,2 @@
+# Standard installation entry point; keep the tested dependencies in one place.
+-r requirements_full_market.txt
