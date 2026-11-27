@@ -420,3 +420,19 @@ Liên kết `?page=stocks&symbol=FPT` từ Telegram hoặc người dùng vẫn 
 cùng khu vực phân tích đó. Không tự mở báo cáo của mã ngẫu nhiên khi
 vừa vào trang; nút ở bản đồ nhiệt chỉ chọn mã, không tính toán thêm.
 
+### Telegram: cảnh báo khác với bản tin sau phiên (27/11/2026)
+
+Bot có hai loại thông báo, cùng dùng dữ liệu NEO đã lưu:
+
+- **Cảnh báo lệch pha trong phiên:** thông báo đợt chỉ số/độ rộng
+  đi ngược chiều theo điều kiện hệ thống đã có, dẫn tới nhật ký.
+- **Bản tin sau phiên 15:15–16:00:** gửi một lần mỗi chỉ số/ngày,
+  giải thích mục đích theo dõi độ rộng, diễn biến ở mốc cuối
+  so với các mốc nguồn trong phiên và cách kiểm tra tiếp.
+  Đây **không phải cảnh báo bất thường**.
+
+Tỷ lệ mã tăng trung bình theo các bản tin không có nghĩa là tỷ lệ
+cổ phiếu tăng liên tục cả ngày. Bot dùng cùng phân tích với website/PDF,
+gợi ý /why hoặc /open để hiểu thêm, không thay thế biểu đồ chi tiết
+và không đưa ra khuyến nghị mua/bán. Bộ gửi định kỳ vẫn tuân theo
+đăng ký nhận tin, ledger chống gửi trùng và timer cũ.
