@@ -726,10 +726,22 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                 )
                 ready = st.session_state["vb_report_pdf_ready"]
             if ready is not None:
+                # Different stock baskets must never silently download under
+                # the same file name (browser's "(1)" is not a reliable label).
+                stock_group_slug = {
+                    "Toàn bộ VNINDEX": "VNINDEX_all",
+                    "VNINDEX ngoài VN30": "VNINDEX_exVN30",
+                    "Riêng VN30": "VN30",
+                }.get(group_choice, "selected_group")
+                tagged = report_section in ("full", "stocks", "distribution", "ticker")
+                pdf_filename = (
+                    f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}"
+                    + (f"_{stock_group_slug}" if tagged else "") + ".pdf"
+                )
                 st.download_button(
                     "📄 Tải PDF: " + report_label,
                     data=ready[1],
-                    file_name=f"VN_Breadth_{chosen_index}_{chosen_date}_{report_section}.pdf",
+                    file_name=pdf_filename,
                     mime="application/pdf",
                     key=f"ws_pdf_{chosen_date}_{chosen_index}_{group_choice}_{report_section}",
                 )
