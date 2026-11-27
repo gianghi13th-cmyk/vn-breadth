@@ -59,7 +59,7 @@ class DailySummaryTests(TestCase):
         self.assertIn("Chưa phát hiện mốc lệch pha",msg)
         self.assertNotIn("Phát hiện 0 mốc",msg)
         self.assertIn("/why VNINDEX",msg)
-        self.assertIn("/open VNINDEX",msg)
+        self.assertIn("/chart VNINDEX",msg)
         self.assertIn("không phải khuyến nghị mua/bán",msg)
         self.assertLess(len(msg),3900)
 
@@ -83,9 +83,9 @@ class DailySummaryTests(TestCase):
         }):
             msg=build_daily_summary("VN30",health,DAY,rows=session)
         self.assertIn("VN30",msg)
-        self.assertIn("page=overview",msg)
-        self.assertIn("date=2026-11-27",msg)
-        self.assertIn("index=VN30",msg)
+        self.assertIn("/chart VN30",msg)
+        self.assertNotIn("vnbreadth.example.com",msg)
+        self.assertNotIn("page=overview",msg)
         self.assertNotIn("SECRET",msg)
         self.assertNotIn("VNINDEX",msg)
         self.assertIn("/why VN30",msg)
