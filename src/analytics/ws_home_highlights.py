@@ -89,5 +89,6 @@ def home_takeaway(rows, index_code):
         "breadth":breadth_line,
         "meaning":meaning,
         "observations":observation_line,
+        "key_finding":story["key_finding"],
         "source_rows":observations,
     }

@@ -66,6 +66,54 @@ class EditorialAndNewsTests(TestCase):
         self.assertIn("không tự suy diễn",result["meaning"])
         self.assertEqual(market_story([],"VN30")["total"],0)
 
+    def test_late_positive_snapshot_does_not_erase_weak_session_breadth(self):
+        rows=[
+            row("13:00",a=15,d=85,pct=.4,index=1100),
+            row("13:01",a=20,d=80,pct=.4,index=1101),
+            row("13:02",a=60,d=40,pct=.5,index=1103),
+        ]
+        result=market_story(rows,"VNINDEX")
+        self.assertEqual(result["label"],"Tăng đồng thuận")
+        self.assertEqual(result["breadth_valid_count"],3)
+        self.assertEqual(result["breadth_above_half"],1)
+        self.assertIn("1 mốc có tỷ lệ mã tăng trên 50%",result["key_finding"])
+        self.assertIn("2 mốc dưới 50%",result["key_finding"])
+        self.assertIn("không nên coi trạng thái cuối",result["key_finding"])
+        self.assertNotIn("xác suất",result["key_finding"])
+
+    def test_late_negative_snapshot_does_not_override_prior_positive_minutes(self):
+        rows=[
+            row("13:00",a=70,d=30,pct=.4,index=1100),
+            row("13:01",a=60,d=40,pct=.4,index=1101),
+            row("13:02",a=20,d=80,pct=-.5,index=1098),
+        ]
+        result=market_story(rows,"VNINDEX")
+        self.assertEqual(result["label"],"Giảm đồng thuận")
+        self.assertEqual(result["breadth_valid_count"],3)
+        self.assertEqual(result["breadth_above_half"],2)
+        self.assertIn("phần lớn mốc đã quan sát",result["key_finding"])
+
+    def test_partial_breadth_data_is_not_fabricated(self):
+        empty=row("13:01",a=0,d=0)
+        unknown=row("13:02",a=10,d=20)
+        unknown["advances"]=None
+        result=market_story([empty,unknown],"VNINDEX")
+        self.assertEqual(result["breadth_valid_count"],0)
+        self.assertEqual(result["breadth_above_half"],0)
+        self.assertIn("Chưa đủ",result["key_finding"])
+        result=market_story([row("13:00")],"VNINDEX")
+        self.assertIn("Mới có 1 mốc",result["key_finding"])
+        self.assertEqual(market_story([],"VN30")["breadth_valid_count"],0)
+
+    def test_session_percentage_changes_are_vietnamese_formatted(self):
+        result=market_story([
+            row("13:00",a=25,d=75,pct=.49,index=1200),
+            row("13:05",a=60,d=40,pct=.50,index=1201.125),
+        ],"VNINDEX")
+        self.assertIn("+1,12 điểm",result["session"])
+        self.assertIn("+35,0 điểm phần trăm",result["session"])
+        self.assertNotIn("+35.0",result["session"])
+
     def test_five_distinct_approved_rss_feeds(self):
         self.assertEqual(len(FEEDS),5)
         urls=[url for _,url in FEEDS]

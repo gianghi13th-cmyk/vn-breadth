@@ -43,6 +43,8 @@ def market_story(rows, index_code):
             "session": "Chưa có dữ liệu trong phiên.",
             "episodes": "Chưa có dữ liệu để kiểm tra lệch pha.",
             "watch": "Cần thu thập bản tin từ nguồn trước khi phân tích.",
+            "key_finding": "Chưa có dữ liệu để so sánh trạng thái cuối mẫu với các mốc trước đó.",
+            "breadth_valid_count": 0, "breadth_above_half": 0,
             "caveat": "Không sử dụng dữ liệu giả hoặc tự lấp các phút bị thiếu.",
             "state_counts": {},
             "total": 0,
@@ -117,6 +119,51 @@ def market_story(rows, index_code):
             "không tự suy diễn phần số liệu còn thiếu."
         ),
     }
+    # Do not mistake the final source observation for an assessment of
+    # the whole session. Count ACTUAL eligible source minutes, not elapsed
+    # wall-clock minutes or price-weighted contribution.
+    ratios = [
+        breadth_ratio(row.get("advances"),row.get("declines"))
+        for row in points
+    ]
+    ratios = [r for r in ratios if r is not None]
+    above_half = sum(r > 50 for r in ratios)
+    below_half = sum(r < 50 for r in ratios)
+    if not ratios:
+        key_finding = (
+            "Chưa đủ các cặp mã tăng/giảm hợp lệ để nhận xét độ rộng "
+            "qua những bản tin đã ghi nhận."
+        )
+    elif len(ratios) == 1:
+        key_finding = (
+            f"Mới có 1 mốc độ rộng hợp lệ ({_fmt(ratios[0],1)}%). "
+            "Không thể xem mốc này là diễn biến của cả phiên."
+        )
+    else:
+        key_finding = (
+            f"Trong {len(ratios)} mốc có tỷ lệ tăng/giảm hợp lệ, "
+            f"{above_half} mốc có tỷ lệ mã tăng trên 50%, "
+            f"{below_half} mốc dưới 50%; "
+            f"{len(ratios)-above_half-below_half} mốc bằng 50%. "
+        )
+        if ratio is not None and ratio > 50 and above_half * 2 < len(ratios):
+            key_finding += (
+                "Độ rộng tại mốc cuối nghiêng về phía tăng, nhưng "
+                "đa số mốc đã quan sát trước đó không có số mã tăng "
+                "chiếm ưu thế. Vì vậy không nên coi trạng thái cuối "
+                "là đại diện cho toàn phiên."
+            )
+        elif ratio is not None and ratio < 50 and below_half * 2 < len(ratios):
+            key_finding += (
+                "Độ rộng tại mốc cuối nghiêng về phía giảm, "
+                "nhưng phần lớn mốc đã quan sát không thuộc nhóm "
+                "mã giảm chiếm ưu thế. Cần xem diễn biến cả phiên."
+            )
+        else:
+            key_finding += (
+                "Đây là tỷ lệ số BẢN TIN có dữ liệu, không phải "
+                "tỷ lệ thời gian thị trường hay xác suất tăng/giảm tiếp."
+            )
     counts_by_state = Counter(market_state(row) for row in points)
     classified = len(points)-counts_by_state["unknown"]
     divergent = sum(counts_by_state[s] for s in DIVERGENT)
@@ -130,12 +177,15 @@ def market_story(rows, index_code):
         first_ratio = breadth_ratio(first.get("advances"),first.get("declines"))
         if first_value is not None and value is not None:
             delta = value-first_value
+            delta_text = ("+" if delta > 0 else "") + _fmt(delta,2)
             trend = (f"Giữa hai bản tin {beginning:%H:%M} và {at:%H:%M}, "
-                     f"điểm {index_code} thay đổi {delta:+.2f} điểm "
-                     "(so mốc đầu và cuối của mẫu; KHÔNG phải phần trăm so tham chiếu). ")
+                     f"điểm {index_code} thay đổi {delta_text} điểm "
+                     "(so mốc đầu và cuối của mẫu; không phải phần trăm so tham chiếu). ")
         if first_ratio is not None and ratio is not None:
+            difference = ratio - first_ratio
+            diff_text = ("+" if difference > 0 else "") + _fmt(difference,1)
             trend += (f"Tỷ lệ mã tăng từ {_fmt(first_ratio,1)}% lên {_fmt(ratio,1)}%, "
-                      f"thay đổi {ratio-first_ratio:+.1f} điểm phần trăm. ")
+                      f"thay đổi {diff_text} điểm phần trăm. ")
     session = (
         f"Trong {len(points)} phút có bản tin nguồn hợp lệ, "
         f"{classified} mốc đủ điều kiện phân loại: {confirmed} mốc tăng/giảm đồng thuận, "
@@ -187,6 +237,8 @@ def market_story(rows, index_code):
         "label": STATE_NAMES[state], "state": state, "snapshot": snapshot,
         "meaning": meanings[state], "session": session, "episodes": e_text,
         "watch": watch, "caveat": caveat,
+        "key_finding": key_finding,
+        "breadth_valid_count": len(ratios), "breadth_above_half": above_half,
         "state_counts": dict(counts_by_state), "total": len(points),
         "divergent_count": divergent, "episode_count": len(segments),
         "gap_count": gaps,

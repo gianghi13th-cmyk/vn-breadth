@@ -30,6 +30,21 @@ class HomeClarityTests(TestCase):
         self.assertIn("23/11/2026 13:00",item["source_time"])
         self.assertIn("mốc lệch pha",item["observations"])
 
+    def test_homepage_explains_last_observation_vs_session_majority(self):
+        from src.analytics.ws_editorial_insights import market_story
+        data=[
+            index_row("VNINDEX","13:00",advances=10,declines=90),
+            index_row("VNINDEX","13:01",advances=20,declines=80),
+            index_row("VNINDEX","13:05",advances=164,declines=136),
+        ]
+        site=home_takeaway(data,"VNINDEX")
+        self.assertEqual(site["label"],"Tăng đồng thuận")
+        self.assertEqual(
+            site["key_finding"],market_story(data,"VNINDEX")["key_finding"]
+        )
+        self.assertIn("đa số mốc đã quan sát",site["key_finding"])
+        self.assertEqual(site["source_rows"],3)
+
     def test_two_indices_never_overwrite_each_other_at_the_same_time(self):
         rows=[
             index_row("VNINDEX",change=.49,advances=164,declines=136),

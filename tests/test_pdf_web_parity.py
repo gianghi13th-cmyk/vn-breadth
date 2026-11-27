@@ -71,12 +71,35 @@ class PDFWebParity(TestCase):
     def test_quick_pdf_is_narrative_parity_with_web_analysis(self):
         blob,text=self._report_and_text("brief")
         market=market_story(self.index_rows,"VNINDEX")
-        for evidence in ("snapshot","meaning","session","episodes","watch"):
+        for evidence in ("snapshot","meaning","session","episodes","watch","key_finding"):
             self.assertIn(market[evidence],text)
         self.assertIn("Không tự lấp phút thiếu",text)
         self.assertIn("bản tin NEO đã lưu",text)
         self.assertIn("không phải",text.lower())
         self.assertIn("VN-Breadth",text)
+
+    def test_full_report_prioritizes_same_whole_session_finding_as_site(self):
+        _,report=self._report_and_text("full")
+        story=market_story(self.index_rows,"VNINDEX")
+        self.assertIn(story["key_finding"],report)
+        self.assertIn("ĐIỂM ĐÁNG CHÚ Ý TRONG CẢ PHIÊN",report)
+        self.assertIn("không nên coi trạng thái cuối",report)
+        source=(Path(__file__).resolve().parents[1]
+                / "src/reports/premium_report.py").read_text(encoding="utf-8")
+        for old in ("EXECUTIVE SUMMARY","INTRADAY EVIDENCE",
+                    "STOCK DISTRIBUTION","SIGNAL EVIDENCE",
+                    "AUDIT TRAIL & METHODOLOGY"):
+            self.assertNotIn(old,source)
+        for translated in ("TÓM TẮT PHIÊN","DIỄN BIẾN NỘI PHIÊN",
+                           "KIỂM CHỨNG CẢNH BÁO","PHƯƠNG PHÁP & ĐỐI SOÁT"):
+            self.assertIn(translated,source)
+
+    def test_foreign_unit_caveat_is_sourced_and_proportionate(self):
+        _,report=self._report_and_text("distribution")
+        self.assertIn("giá trị ròng",report)
+        self.assertIn("giá trị mua trừ giá trị bán",report)
+        self.assertIn("chưa ghi riêng đơn vị",report)
+        self.assertIn("không phải tiền ròng toàn sàn",report)
 
     def test_pdf_audit_distinguishes_raw_saved_rows_from_valid_source_minutes(self):
         # Website has two index messages for 09:00 (same source-minute)
