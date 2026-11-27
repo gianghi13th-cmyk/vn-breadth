@@ -245,14 +245,14 @@ class CompanionTests(TestCase):
             "http://localhost:8502","stocks",symbol="FPT"
         ))
 
-    def test_chat_stock_command_redirects_to_site_not_fabricated_stock_price(self):
+    def test_chat_stock_command_does_not_invent_price_or_depend_on_site(self):
         with patch.dict(os.environ,{
             "VNBREADTH_PUBLIC_WEB_URL":"https://vnbreadth.example.com/"
         }):
             response=command_response("/stock FPT",reader,None,NOW)
-            self.assertIn("page=stocks",response)
-            self.assertIn("symbol=FPT",response)
-            self.assertIn("2026-11-23",response)
+            self.assertIn("FPT",response)
+            self.assertNotIn("vnbreadth.example.com",response)
+            self.assertNotIn("page=stocks",response)
             self.assertNotIn("105000",response)
         self.assertIn("Cách dùng",command_response("/stock /etc/passwd",
                                                    reader,None,NOW))
