@@ -457,7 +457,7 @@ def _executive(story, sty, context):
     diff = None if a is None or d is None else a-d
     index_change = _float(last.get("index_percent_change"))
     status, reason = intraday_alignment(index_change, a, d)
-    _section(story, sty, "01  /  EXECUTIVE SUMMARY", "Nhận định điều hành",
+    _section(story, sty, "01  /  TÓM TẮT PHIÊN", "Nhận định điều hành",
              "VN-Breadth trả lời câu hỏi: khi chỉ số tăng hoặc giảm, "
              "số lượng cổ phiếu tăng/giảm có cùng chiều không? "
              "Phân tích từ dữ liệu NEO đã lưu, không phải khuyến nghị giao dịch.")
@@ -473,11 +473,8 @@ def _executive(story, sty, context):
              editorial["meaning"],
              accent=ORANGE if status == "lech_pha" else VIOLET)
     story.append(_p(editorial["snapshot"], sty, "small"))
-    story.append(_p(
-        "Đây là trạng thái tại mốc cuối đã lưu; trước đó trong cùng phiên "
-        "vẫn có thể từng xuất hiện các đợt lệch pha khác.",
-        sty, "small",
-    ))
+    story.append(_p("ĐIỂM ĐÁNG CHÚ Ý TRONG CẢ PHIÊN", sty, "h"))
+    story.append(_p(editorial["key_finding"], sty, "small"))
     story.append(_p(editorial["episodes"], sty, "small"))
     if a is not None and d is not None:
         story.append(_p(
@@ -537,6 +534,8 @@ def _quick_brief(story, sty, context):
     ])
     _callout(story, sty, "BẢN TIN CUỐI: " + info["label"], info["snapshot"])
     story.append(_p(info["meaning"], sty))
+    story.append(_p("Điểm đáng chú ý của cả phiên", sty, "h"))
+    story.append(_p(info["key_finding"], sty, "small"))
     story.append(_p("Trong phiên đã lưu", sty, "h"))
     story.append(_p(info["session"], sty, "small"))
     story.append(_p(info["episodes"], sty, "small"))
@@ -611,7 +610,7 @@ def _ticker_detail(story, sty, context):
 
 def _intraday(story, sty, context):
     rows, diag = context["rows"], context["diag"]
-    _section(story, sty, "02  /  INTRADAY EVIDENCE", "Diễn biến nội phiên",
+    _section(story, sty, "02  /  DIỄN BIẾN NỘI PHIÊN", "Diễn biến nội phiên",
              "Hai đồ thị theo dữ liệu đã lưu: điểm chỉ số và Breadth Ratio được vẽ theo cùng thứ tự quan sát nhưng khác đơn vị trục tung.")
     _line_chart(story, sty, rows, "index_value", "ĐIỂM CHỈ SỐ QUA CÁC MỐC GHI NHẬN", VIOLET)
     breadthrows = [dict(r, breadth_ratio=_breadth(r)) for r in rows]
@@ -644,7 +643,7 @@ def _intraday(story, sty, context):
 def _indicators(story, sty, context):
     rows, diag = context["rows"], context["diag"]
     last = rows[-1]
-    _section(story, sty, "03  /  INTERNALS", "Cấu trúc độ rộng & mức độ bền",
+    _section(story, sty, "03  /  CẤU TRÚC ĐỘ RỘNG", "Cấu trúc độ rộng & mức độ bền",
              "Phân tích các thành phần của độ rộng thị trường trên những bản tin thực sự đã được lưu; không dùng dữ liệu mã cổ phiếu để giả định lại chỉ số.")
     n = diag["ratio_count"]
     share = 100 * diag["above_half"] / n if n else None
@@ -681,7 +680,7 @@ def _indicators(story, sty, context):
 
 def _history(story, sty, context):
     hist, complete = context["history"], context["complete"]
-    _section(story, sty, "05  /  CROSS-SESSION VIEW", "Lịch sử và đánh giá phân kỳ",
+    _section(story, sty, "05  /  LỊCH SỬ NHIỀU PHIÊN", "Lịch sử và đánh giá phân kỳ",
              "Đối chiếu tối đa 10 ngày đã lưu; chỉ những phiên đạt tiêu chí độ phủ sơ bộ mới tham gia đánh giá xu hướng qua nhiều phiên.")
     _headline_cards(story, sty, [
         ("Ngày được lưu", str(len(hist))),
@@ -748,7 +747,7 @@ def _history(story, sty, context):
 
 def _stocks(story, sty, context):
     stock_rows, membership = context["stocks"], context["membership"]
-    _section(story, sty, "07  /  STOCK PARTICIPATION", "Cổ phiếu và độ bao phủ",
+    _section(story, sty, "07  /  CỔ PHIẾU THÀNH PHẦN", "Cổ phiếu và độ bao phủ",
              "Dữ liệu thành phần chỉ bao gồm các cổ phiếu có bản tin thực sự được lưu và thuộc nhóm lọc đã chọn trên website.")
     expected = membership.get("expected")
     total = len(stock_rows)
@@ -896,7 +895,7 @@ def _timeline(story, sty, context):
     signals=[s for s in segments if s["state"] in DIVERGENT]
     known=[s for s in segments if s["state"]!="unknown"]
     count_signals=sum(s["points"] for s in signals)
-    _section(story,sty,"04  /  ALERT TIMELINE",
+    _section(story,sty,"04  /  NHẬT KÝ LỆCH PHA",
              "Dòng thời gian cảnh báo lệch pha",
              "Các trạng thái được phân loại theo dấu biến động chỉ số và chênh lệch số mã tăng - giảm; không suy đoán phút không có bản tin.")
     _headline_cards(story,sty,[
@@ -976,7 +975,7 @@ def _two_series_chart(story,sty,pairs,key_a,key_b,label,unit):
 
 def _comparison(story,sty,context):
     from datetime import time
-    _section(story,sty,"06  /  BENCHMARK COMPARISON",
+    _section(story,sty,"06  /  SO SÁNH HAI CHỈ SỐ",
              "So sánh VNINDEX và VN30",
              "Đối chiếu hai chỉ số tại phút nguồn trùng nhau. Vì mức điểm VNINDEX và VN30 "
              "khác thang đo, báo cáo so sánh % biến động so tham chiếu và Breadth Ratio.")
@@ -1103,7 +1102,7 @@ def _pdf_liquidity_bars(story, sty, money):
 
 def _distribution(story,sty,context):
     stats=stock_distribution(context["stocks"])
-    _section(story,sty,"08  /  STOCK DISTRIBUTION",
+    _section(story,sty,"08  /  PHÂN PHỐI CỔ PHIẾU",
              "Phân phối biến động, thanh khoản & dòng tiền",
              "Phân tích tập cổ phiếu có bản tin stockInfo, không đánh đồng mẫu được ghi "
              "nhận với toàn thị trường.")
@@ -1202,13 +1201,16 @@ def _distribution(story,sty,context):
     story.append(_p(
         "Giá trị giao dịch của mã là trường tích lũy tại snapshot cuối nhận được, "
         "không phải tổng cộng các bản tin theo phút. Đơn vị tỷ đồng của "
-        "foreignNetValue chỉ được sử dụng theo giả định trường nguồn là VND; "
-        "cần kiểm tra schema NEO khi giải thích dòng tiền ngoại.",
+        "foreignNetValue được quy đổi sang tỷ đồng theo cách biểu diễn "
+        "giá trị trong ví dụ stockInfo của tài liệu NEO: giá trị ròng "
+        "bằng giá trị mua trừ giá trị bán. Bảng mô tả trường chưa ghi "
+        "riêng đơn vị; phải đối chiếu payload thực tế khi sử dụng. "
+        "Các số chỉ thuộc tập mã đã thu thập, không phải tiền ròng toàn sàn.",
         sty,"small"))
 
 
 def _quality_deep(story,sty,context):
-    _section(story,sty,"10  /  DATA QUALITY CONTROL",
+    _section(story,sty,"10  /  CHẤT LƯỢNG DỮ LIỆU",
              "Trung tâm chất lượng dữ liệu",
              "Kiểm tra từng chỉ số riêng biệt, khoảng trống nguồn và mốc nhận. "
              "Đánh giá độ phủ là proxy kỹ thuật, không xác nhận socket trực tuyến.")
@@ -1262,7 +1264,7 @@ def _quality_deep(story,sty,context):
 
 
 def _event_audit(story,sty,context):
-    _section(story,sty,"09  /  SIGNAL EVIDENCE",
+    _section(story,sty,"09  /  KIỂM CHỨNG CẢNH BÁO",
              "Nhật ký tín hiệu & hậu kiểm",
              "Đo phản ứng điểm chỉ số sau mốc phát hiện lệch pha trên các phiên đã lưu, "
              "không công bố xác suất thành công hay khả năng dự báo ngoài mẫu.")
@@ -1316,7 +1318,7 @@ def _event_audit(story,sty,context):
 def _method(story, sty, context):
     rows, diag, last = context["rows"],context["diag"],context["last"]
     good, q_desc = _quality(rows, context["date"])
-    _section(story, sty, "11  /  AUDIT TRAIL & METHODOLOGY",
+    _section(story, sty, "11  /  PHƯƠNG PHÁP & ĐỐI SOÁT",
              "Phương pháp, giới hạn & truy xuất",
              "Kết luận chỉ dùng quan sát đã lưu. Các chương trước được tính cùng "
              "bộ quy tắc với website, không thực hiện backtest dự báo.")
