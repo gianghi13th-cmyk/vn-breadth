@@ -34,7 +34,10 @@ def _source_time(row):
 
 def market_story(rows, index_code):
     """Return plain Vietnamese evidence narratives, with reliable unknown cases."""
-    points = market_minutes(rows)
+    # A shared timestamp can exist for VNINDEX and VN30; filter first.
+    points = market_minutes(
+        row for row in rows if row.get("index_code", index_code) == index_code
+    )
     if not points:
         return {
             "label": "Chưa đủ dữ liệu",
@@ -45,6 +48,9 @@ def market_story(rows, index_code):
             "watch": "Cần thu thập bản tin từ nguồn trước khi phân tích.",
             "key_finding": "Chưa có dữ liệu để so sánh trạng thái cuối mẫu với các mốc trước đó.",
             "breadth_valid_count": 0, "breadth_above_half": 0,
+            "classified_count": 0, "unknown_count": 0,
+            "breadth_missing_count": 0,
+            "coverage_note": "Chưa có phút nguồn hợp lệ để kiểm chứng.",
             "caveat": "Không sử dụng dữ liệu giả hoặc tự lấp các phút bị thiếu.",
             "state_counts": {},
             "total": 0,
@@ -74,42 +80,44 @@ def market_story(rows, index_code):
         if flat is not None:
             counts += f", {flat} mã đứng giá"
         counts += "."
-        counts += (
-            f" Chênh lệch tăng trừ giảm (A−D) là {spread:+d} mã; "
-            f"tỷ lệ mã tăng trong nhóm có biến động là {_fmt(ratio,1)}%. "
-            "Tỷ lệ này không tính mã đứng giá."
-        )
+        counts += f" Chênh lệch tăng trừ giảm (A−D) là {spread:+d} mã."
+        if ratio is None:
+            counts += (" Chưa tính được Breadth Ratio vì tổng số mã tăng "
+                       "và mã giảm bằng 0.")
+        else:
+            counts += (f" Tỷ lệ mã tăng trong nhóm có biến động là "
+                       f"{_fmt(ratio,1)}%. Tỷ lệ này không tính mã đứng giá.")
     snapshot = (f"Tại bản tin {stamp}, {index_code} ở mức {value_text}, "
                 f"{change_text}. {counts}")
 
     meanings = {
         "up_confirmed": (
-            "Chỉ số đang xanh và số mã tăng nhiều hơn số mã giảm. "
+            "Tại mốc nguồn cuối, chỉ số tăng so với tham chiếu và số mã tăng nhiều hơn số mã giảm. "
             "Đây là trạng thái tăng đồng thuận về số lượng cổ phiếu: "
             "đà tăng không chỉ xuất hiện trên điểm số của chỉ số. "
             "Tuy nhiên, số mã tăng nhiều chưa đủ kết luận dòng tiền vào mạnh "
             "hay xu hướng tăng sẽ tiếp tục."
         ),
         "down_confirmed": (
-            "Chỉ số đang đỏ và số mã giảm chiếm ưu thế. "
+            "Tại mốc nguồn cuối, chỉ số giảm so với tham chiếu và số mã giảm chiếm ưu thế. "
             "Áp lực giảm xuất hiện ở nhiều mã trong phạm vi số liệu được ghi nhận. "
             "Chưa thể suy ra mức bán ròng hoặc lực bán mạnh nếu không đối chiếu thanh khoản."
         ),
         "up_divergent": (
-            "Chỉ số đang tăng nhưng cổ phiếu giảm lại nhiều hơn cổ phiếu tăng. "
+            "Tại mốc nguồn cuối, chỉ số tăng nhưng số mã giảm nhiều hơn số mã tăng. "
             "Nhà đầu tư thường gọi đây là hiện tượng chỉ số xanh nhưng độ rộng yếu: "
             "đà tăng chưa lan tỏa tới đa số mã. Có thể có khác biệt về đóng góp "
             "của các cổ phiếu, nhưng dữ liệu hiện có KHÔNG cho biết mã nào kéo chỉ số. "
             "Lệch pha không đồng nghĩa thị trường sắp đảo chiều."
         ),
         "down_divergent": (
-            "Chỉ số đang giảm nhưng số mã tăng nhiều hơn số mã giảm. "
+            "Tại mốc nguồn cuối, chỉ số giảm nhưng số mã tăng nhiều hơn số mã giảm. "
             "Diễn biến của chỉ số chưa phản ánh cùng chiều với phần lớn mã tại mốc này. "
             "Chưa thể xác định cổ phiếu nào kéo chỉ số xuống khi thiếu dữ liệu trọng số; "
             "lệch pha cũng không phải tín hiệu mua vào."
         ),
         "neutral": (
-            "Chỉ số gần như đứng tại tham chiếu hoặc số mã tăng và giảm cân bằng. "
+            "Tại mốc nguồn cuối, chỉ số ở tham chiếu hoặc số mã tăng và giảm cân bằng. "
             "Thị trường chưa có sự đồng thuận rõ ràng xét theo dấu tăng/giảm. "
             "Điểm chỉ số vẫn có thể thay đổi dù số lượng mã tăng và giảm bằng nhau."
         ),
@@ -123,7 +131,8 @@ def market_story(rows, index_code):
     # the whole session. Count ACTUAL eligible source minutes, not elapsed
     # wall-clock minutes or price-weighted contribution.
     ratios = [
-        breadth_ratio(row.get("advances"),row.get("declines"))
+        breadth_ratio(_count(row.get("advances")),
+                      _count(row.get("declines")))
         for row in points
     ]
     ratios = [r for r in ratios if r is not None]
@@ -166,6 +175,16 @@ def market_story(rows, index_code):
             )
     counts_by_state = Counter(market_state(row) for row in points)
     classified = len(points)-counts_by_state["unknown"]
+    unknown = counts_by_state["unknown"]
+    breadth_missing = len(points)-len(ratios)
+    coverage_note = (
+        f"Trong {len(points)} mốc nguồn đã lưu, {classified} mốc đủ "
+        f"điều kiện phân loại chiều chỉ số so với A−D, "
+        f"{unknown} mốc chưa phân loại được. "
+        f"Có {len(ratios)} mốc tính được Breadth Ratio và "
+        f"{breadth_missing} mốc không tính được tỷ lệ này. "
+        "Mốc chưa phân loại không được tính là không có lệch pha."
+    )
     divergent = sum(counts_by_state[s] for s in DIVERGENT)
     confirmed = counts_by_state["up_confirmed"] + counts_by_state["down_confirmed"]
     segments = [seg for seg in timeline_segments(points)
@@ -174,7 +193,8 @@ def market_story(rows, index_code):
     trend = ""
     if len(points)>1 and beginning and at:
         first_value = finite(first.get("index_value"))
-        first_ratio = breadth_ratio(first.get("advances"),first.get("declines"))
+        first_ratio = breadth_ratio(_count(first.get("advances")),
+                                    _count(first.get("declines")))
         if first_value is not None and value is not None:
             delta = value-first_value
             delta_text = ("+" if delta > 0 else "") + _fmt(delta,2)
@@ -219,7 +239,8 @@ def market_story(rows, index_code):
         if p and q and _session(p)==_session(q) and (q-p).total_seconds()>300:
             gaps += 1
     watch = (
-        "Khi xem các bản tin tiếp theo, nên đối chiếu đồng thời: "
+        "Khi đối chiếu các mốc nguồn đã lưu hoặc mốc mới tiếp theo (nếu có), "
+        "nên kiểm tra đồng thời: "
         "(1) chỉ số còn tăng/giảm so với tham chiếu không; "
         "(2) số mã tăng có nhiều hơn số mã giảm không; "
         "(3) tỷ lệ mã tăng và thanh khoản có cải thiện không. "
@@ -239,6 +260,9 @@ def market_story(rows, index_code):
         "watch": watch, "caveat": caveat,
         "key_finding": key_finding,
         "breadth_valid_count": len(ratios), "breadth_above_half": above_half,
+        "classified_count": classified, "unknown_count": unknown,
+        "breadth_missing_count": breadth_missing,
+        "coverage_note": coverage_note,
         "state_counts": dict(counts_by_state), "total": len(points),
         "divergent_count": divergent, "episode_count": len(segments),
         "gap_count": gaps,
