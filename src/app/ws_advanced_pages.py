@@ -177,11 +177,13 @@ def render_timeline(df, mode="light"):
     counted = sum(s["points"] for s in segments if s["state"] != "unknown")
     mismatches = [s for s in segments if s["state"] in DIVERGENT]
     m1, m2, m3 = st.columns(3)
-    m1.metric("Số đợt lệch pha quan sát được", len(mismatches))
+    m1.metric("Cụm mốc lệch pha (kể cả mốc đơn)", len(mismatches))
     m2.metric("Mốc lệch pha", sum(s["points"] for s in mismatches))
     m3.metric("Mốc phân loại được", counted)
-    st.caption("Khoảng từ mốc đầu đến cuối chỉ là **độ trải thời gian giữa bản tin**, "
-               "không khẳng định tín hiệu tồn tại liên tục trong khoảng đó.")
+    st.caption("Cụm chỉ có 1 mốc là một quan sát lệch pha đơn lẻ, không tự "
+               "đủ điều kiện phát cảnh báo. Đợt cảnh báo trong nhận định điều hành "
+               "yêu cầu ít nhất 2 mốc liền nhau. Khoảng từ mốc đầu đến cuối "
+               "chỉ là độ trải giữa bản tin, không chứng minh tín hiệu liên tục.")
     fig = go.Figure()
     for state, label in STATE_NAMES.items():
         x = []
@@ -680,14 +682,16 @@ def render_event_validation(query, df, chosen_index, chosen_date, mode="light"):
     evaluated=[x for x in reviewed if x["observed"]]
     followed=sum(x["Kết quả mô tả"]=="Đi theo chiều độ rộng" for x in evaluated)
     m1,m2,m3,m4=st.columns(4)
-    m1.metric("Đợt lệch pha",len(alerts))
+    m1.metric("Cụm mốc lệch pha (gồm cả mốc đơn)",len(alerts))
     m2.metric("Đợt có mốc hậu kiểm",len(evaluated))
     m3.metric("Đi cùng chiều độ rộng",followed)
     m4.metric("Thiếu mốc hậu kiểm",len(alerts)-len(evaluated))
     if not alerts:
         st.info("Không có đợt lệch pha trong những quan sát đã lưu thuộc phạm vi này.")
         return
-    st.caption("‘Đi cùng chiều độ rộng’ nghĩa là điểm chỉ số biến động từ mốc phát "
+    st.caption("Phạm vi này thống kê cả cụm chỉ có 1 mốc lệch pha; "
+               "không đồng nghĩa tất cả đã kích hoạt thông báo Telegram. "
+               "‘Đi cùng chiều độ rộng’ nghĩa là điểm chỉ số biến động từ mốc phát "
                "hiện theo chiều của A−D trong khoảng quan sát sau; không phải dự báo đúng.")
     table=pd.DataFrame([{k:v for k,v in item.items() if k!="observed"} for item in reviewed])
     st.dataframe(table,hide_index=True,width="stretch")
