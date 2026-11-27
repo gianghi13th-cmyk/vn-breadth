@@ -70,6 +70,10 @@ def market_state(row):
     a, d = _valid_count(row.get("advances")), _valid_count(row.get("declines"))
     if change is None or a is None or d is None:
         return "unknown"
+    # With no advancing AND no declining stocks, breadth is absent;
+    # do not count such observations as verified non-divergence.
+    if a == 0 and d == 0:
+        return "unknown"
     diff = a - d
     if not change or not diff:
         return "neutral"
