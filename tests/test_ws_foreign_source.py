@@ -43,6 +43,15 @@ class ForeignSourceTests(TestCase):
         self.assertEqual(result["mismatched"],1)
         self.assertEqual(result["missing"],4)
 
+    def test_vietnamese_formatting_in_browser_helpers(self):
+        from src.app.ws_advanced_pages import _fmt
+        self.assertEqual(_fmt(1697.14,2),"1.697,14")
+        self.assertEqual(_fmt(-12.5,1,"%"),"-12,5%")
+        self.assertEqual(_fmt(None),"N/A")
+        root=Path(__file__).resolve().parents[1]
+        dashboard=(root/"src/app/ws_dashboard.py").read_text(encoding="utf-8")
+        self.assertIn('replace(",", "_").replace(".", ",")',dashboard)
+
     def test_quality_page_only_samples_25_records_read_only(self):
         root=Path(__file__).resolve().parents[1]
         source=(root/"src/app/ws_advanced_pages.py").read_text(encoding="utf-8")
