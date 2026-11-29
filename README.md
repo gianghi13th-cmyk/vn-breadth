@@ -53,13 +53,15 @@ Bộ xuất `src/reports/premium_report.py` dùng chung các hàm thuần `src/a
 
 Kiểm thử gồm `tests/test_premium_report.py`, có trường hợp mẫu lớn với 369 mã và bản tin ghép cặp của VNINDEX/VN30. Để đối chiếu giao diện thực tế, mở PDF vừa xuất trên VPS và rà lại bố cục các trang, đặc biệt khi báo cáo thiếu số liệu.
 
-## Điều hướng gọn: 6 nhóm chính
+## Điều hướng gọn: 8 nhóm chính
 
-Thanh trên chỉ hiển thị **Trang chủ · Thị trường · Phân tích · Cổ phiếu · Kiểm chứng · Báo cáo**, vẫn có nút chuyển chế độ Light/Dark. Khi mở một nhóm có nhiều chức năng, thanh phụ bên dưới cho phép chuyển đúng trang con:
+Thanh trên hiển thị **Trang chủ · Thị trường · Phân tích · Cổ phiếu · Tin tức · Telegram · Kiểm chứng · Báo cáo**, vẫn có nút chuyển chế độ Light/Dark. Khi mở một nhóm có nhiều chức năng, thanh phụ bên dưới cho phép chuyển đúng trang con:
 
 - **Thị trường**: Tổng quan `?page=overview`, Diễn biến `?page=market`, Chỉ báo `?page=indicators`.
 - **Phân tích**: Lịch sử nhiều phiên `?page=history`, So sánh VNINDEX–VN30 `?page=comparison`.
-- **Kiểm chứng**: Nhật ký tín hiệu `?page=events`, Chất lượng dữ liệu `?page=quality`.
+- **Tin tức**: RSS có nguồn và thời điểm đăng `?page=news`.
+- **Telegram**: hướng dẫn bot độc lập và nút mở chat `?page=telegram`.
+- **Kiểm chứng**: Nhật ký tín hiệu `?page=events`, Điều tra lệch pha `?page=investigation`, Chất lượng dữ liệu `?page=quality`.
 - **Hỗ trợ**: vẫn hoạt động tại `?page=support`, chỉ dẫn link từ footer thay vì chiếm chỗ trên menu.
 
 Các trang cũ, PDF, CSV và tham số `theme=light/dark` được giữ nguyên; việc thu gọn menu **không gộp nhiều biểu đồ vào cùng một lần tải trang**.
@@ -235,9 +237,10 @@ Hướng dẫn triển khai, cấu hình bảo mật và kiểm thử:
 Nhấn **Start** trong chat riêng với bot để mở thông điệp chào mừng
 chi tiết bằng tiếng Việt: giới thiệu VN-Breadth, nguồn VPBankS NEO,
 khái niệm độ rộng và lệch pha, chức năng các lệnh và lưu ý về độ trễ.
-Bot đồng thời hiển thị các nút lệnh có thể chạm trực tiếp
-(/market, /breadth, /breadth VN30, /alerts, /alerts VN30, /news,
- /help, /start). Nhấn /start lại bất cứ lúc nào để mở hướng dẫn.
+Bot đồng thời hiển thị bàn phím lệnh hai cột: `/watch VNINDEX`,
+`/watch VN30`, `/why`, `/brief`, `/chart`, `/alerts`,
+`/watchlist`, `/mute ALL`, `/help` và `/start`.
+Ngoài bàn phím, có thể gõ `/stock FPT`, `/market`, `/compare` và `/news`. Nhấn /start lại bất cứ lúc nào để mở hướng dẫn.
 Xem tài liệu triển khai Telegram để áp dụng cập nhật lên VPS hiện tại.
 
 ## Telegram Assistant: tra cứu hai chiều (tùy chọn)
@@ -265,11 +268,11 @@ Dịch vụ bot tự lấy **username công khai** qua Telegram getMe, lưu ở
 data/telegram_bot_public.json (được .gitignore, không chứa Token/Chat ID).
 Website chỉ đọc tệp công khai đó để dựng link t.me an toàn, không đụng đến
 Telegram secret. Nếu chưa cấu hình, trang Telegram vẫn cung cấp hướng dẫn.
-Bot hiện chỉ phục vụ tài khoản Telegram đã được cấp quyền.
+Bot mặc định nhận lệnh trong chat riêng từ người dùng có liên kết bot; chỉ các tài khoản chủ động gửi `/watch` mới được gửi cảnh báo định kỳ (tối đa 20 người đăng ký).
 
 Xem [hướng dẫn kết nối web–Telegram](docs/INVESTIGATION_NEWS_ALERTS.md#7-vn-breadth--telegram-website-integration-2026-11-23)
-để cập nhật trên VPS và kiểm tra thực tế. Lệnh /website chỉ cung cấp
-đường dẫn web khi có VNBREADTH_PUBLIC_WEB_URL dùng HTTPS công khai.
+để cập nhật trên VPS và kiểm tra thực tế. Lệnh `/website` nay chỉ
+hướng dẫn sử dụng chức năng ngay trong Telegram, không gửi link web.
 
 ## Telegram bot for public private-chat queries
 
@@ -278,7 +281,7 @@ one-to-one private chats from anyone who has the public t.me bot link.
 Replies are routed to each requesting chat, not to the administrator.
 Groups/channels are ignored. The bot uses bounded in-memory quotas
 (10 commands/user and 90 bot commands/minute) to protect the shared VPS.
-The scheduled divergence notification service remains ADMIN ONLY.
+The scheduled notifier retains the original admin recipient and also sends to other private chats that explicitly opt in with `/watch` (up to 20 unique subscribers). No public user is auto-subscribed.
 
 Interactive access mode is public by default after deployment. To restore
 single-operator restriction, set VNBREADTH_TELEGRAM_ACCESS_MODE=private
@@ -302,9 +305,9 @@ and a formula glossary. /compare clarifies index breadth differences.
 RSS adds three original publisher feeds (CafeF, VnEconomy, BNEWS/TTXVN)
 alongside VnExpress and Vietstock; items remain source-attributed links.
 
-Telegram also supports /chart VNINDEX and /chart VN30; /market sends
-charts for both indices, and /breadth and /alerts send the chart for
-the requested index automatically. PNGs are generated from
+Telegram also supports /chart VNINDEX and /chart VN30. Only explicit
+`/chart` requests trigger an image; `/market`, `/breadth` and
+`/alerts` send text analysis, not automatic chart attachments. PNGs are generated from
 persisted minute records with Pillow, using no external chart host or
 invented interpolation. If chart rendering is unavailable, text remains
 usable and server logs identify the missing dependency.
@@ -473,6 +476,6 @@ Bot có hai loại thông báo, cùng dùng dữ liệu NEO đã lưu:
 
 Tỷ lệ mã tăng trung bình theo các bản tin không có nghĩa là tỷ lệ
 cổ phiếu tăng liên tục cả ngày. Bot dùng cùng phân tích với website/PDF,
-gợi ý /why hoặc /open để hiểu thêm, không thay thế biểu đồ chi tiết
+gợi ý /why, /alerts hoặc /chart để kiểm chứng thêm, không thay thế biểu đồ chi tiết
 và không đưa ra khuyến nghị mua/bán. Bộ gửi định kỳ vẫn tuân theo
 đăng ký nhận tin, ledger chống gửi trùng và timer cũ.

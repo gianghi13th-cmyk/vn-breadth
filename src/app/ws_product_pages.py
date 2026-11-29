@@ -43,24 +43,28 @@ def _headline_link(item):
 
 
 def render_investigation(df, index_code):
-    st.subheader("Breadth Investigation · Điều tra sự kiện lệch pha")
+    st.subheader("Breadth Investigation · Điều tra các mốc lệch pha")
     events = investigate_events(df.to_dict("records"))
     if not events:
-        st.info("Không có đợt lệch pha trong các phút thực sự được ghi nhận của phiên này.")
+        st.info("Không có mốc lệch pha trong các phút nguồn đã ghi nhận của phiên này.")
         return
     labels = [
         f"{e['start'].strftime('%H:%M')}–{e['end'].strftime('%H:%M')} · {e['label']}"
         for e in events
     ]
-    choice = st.selectbox("Chọn đợt lệch pha cần kiểm tra", range(len(events)),
+    choice = st.selectbox("Chọn cụm mốc lệch pha cần kiểm tra", range(len(events)),
                           format_func=lambda k: labels[k], key="investigate_event")
     event = events[choice]
     a, b, c = st.columns(3)
-    a.metric("Số mốc trong đợt", event["source_points"])
+    a.metric("Số mốc quan sát trong cụm", event["source_points"])
     b.metric("Độ trải giữa hai mốc", f"{event['span_minutes']:.0f} phút")
     c.metric("Breadth lúc bắt đầu", (
         f"{event['breadth_start']:.1f}%" if event["breadth_start"] is not None else "N/A"
     ))
+    if event["source_points"] == 1:
+        st.caption("Đây là một mốc lệch pha đơn lẻ, không đủ điều kiện "
+                   "gửi cảnh báo tự động. Cần ít nhất hai mốc nguồn "
+                   "liên tiếp cùng trạng thái để xét cảnh báo.")
     st.warning(f"{event['label']}: tại thời điểm {event['start'].strftime('%H:%M')}, "
                "dấu biến động chỉ số khác dấu chênh lệch mã tăng - giảm.")
     st.caption(

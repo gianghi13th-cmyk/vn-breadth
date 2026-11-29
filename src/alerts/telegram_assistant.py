@@ -893,10 +893,29 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         codes = ()
                     for code in codes:
                         try:
-                            send_chart(code,recipient=recipient)
+                            photo_sent=send_chart(code,recipient=recipient)
                         except Exception as exc:
                             LOG.warning("Telegram chart tạm lỗi: %s",
                                         type(exc).__name__)
+                            photo_sent=None
+                        if photo_sent is not True:
+                            # Chart upload is best-effort, but the user needs
+                            # an explanation instead of a silent missing photo.
+                            fallback=(
+                                f"Chưa gửi được ảnh biểu đồ {code} lúc này. "
+                                "Có thể thiếu bản tin hợp lệ, thư viện vẽ ảnh "
+                                "hoặc Telegram đang lỗi tải ảnh. "
+                                f"Bạn vẫn có thể dùng /breadth {code}, "
+                                f"/brief {code} hoặc /quality để xem số liệu."
+                            )
+                            try:
+                                if public_mode:
+                                    send(fallback,recipient=recipient)
+                                else:
+                                    send(fallback)
+                            except Exception as exc:
+                                LOG.warning("Telegram chart fallback tạm lỗi: %s",
+                                            type(exc).__name__)
             # Permanent 400/403 response => acknowledge and continue to others.
         cursor.save(update_id)
     return count

@@ -427,7 +427,7 @@ PAGE_INFO = {
     "history": ("DỮ LIỆU NHIỀU PHIÊN", "Lịch sử và phân kỳ", "So sánh điểm chỉ số với độ rộng tại quan sát cuối của từng phiên. Cảnh báo khi chưa đủ số phiên đạt độ phủ."),
     "stocks": ("CỔ PHIẾU THÀNH PHẦN", "Tra cứu và phân tích cổ phiếu", "Tìm mã đã ghi qua NEO, xem giá, thanh khoản, khối ngoại, diễn biến trong phiên và đối chiếu với VNINDEX/VN30."),
     "news": ("TIN TỨC VÀ BỐI CẢNH", "Market News Context", "Tin RSS từ các nhà xuất bản, hiển thị theo thời gian công bố và dẫn nguồn gốc; không kết luận quan hệ nhân quả."),
-    "investigation": ("TRUY XUẤT SỰ KIỆN", "Breadth Investigation", "Chọn một đợt lệch pha, xem bằng chứng từ dữ liệu đã lưu và hậu kiểm sau sự kiện."),
+    "investigation": ("TRUY XUẤT SỰ KIỆN", "Breadth Investigation", "Chọn một cụm mốc lệch pha đã lưu, xem bằng chứng và hậu kiểm. Mốc đơn lẻ chưa đủ điều kiện gửi cảnh báo Telegram."),
     "comparison": ("SO SÁNH HAI RỔ", "VNINDEX × VN30", "Đặt hai chỉ số trên cùng những mốc nguồn và khung giờ, đối chiếu % biến động, Breadth Ratio và mức chênh lệch độ rộng."),
     "events": ("KIỂM CHỨNG SỰ KIỆN", "Nhật ký tín hiệu & hậu kiểm", "Theo dõi các đợt lệch pha và phản ứng điểm chỉ số ở những mốc sau, chỉ trên dữ liệu quan sát thật và không tuyên bố khả năng dự báo."),
     "reports": ("BÁO CÁO NGHIÊN CỨU", "Xuất báo cáo PDF", "Lưu bản tin nhanh, báo cáo chuyên sâu hoặc phân tích một mã cổ phiếu dựa trên cùng dữ liệu và quy tắc tính như website."),

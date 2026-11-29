@@ -1302,7 +1302,7 @@ def _event_audit(story,sty,context):
                   for r in rows))
     _headline_cards(story,sty,[
         ("Ngày có dữ liệu",str(dates)),
-        ("Đợt lệch pha",str(len(alert_segments))),
+        ("Cụm lệch pha",str(len(alert_segments))),
         ("Có mốc hậu kiểm",str(len(valid))),
         ("Thiếu hậu kiểm",str(len(reviews)-len(valid))),
     ])
@@ -1311,6 +1311,14 @@ def _event_audit(story,sty,context):
                  "Không ghi nhận đợt lệch pha trong dữ liệu được cung cấp "
                  "cho cửa sổ này; không suy rộng sang những phút/phiên không được lưu.")
         return
+    # Include the explanation before the intentionally capped table. Counts
+    # and follow-up ratio refer to ALL episodes, not only its eight visible rows.
+    story.append(_p(
+        f"Bảng hiển thị {min(8,len(reviews))}/{len(reviews)} cụm lệch pha gần nhất; "
+        "các chỉ tiêu tổng hợp dùng toàn bộ mẫu. Cụm 1 mốc chỉ là quan sát; "
+        "Telegram chỉ xét cảnh báo khi có ít nhất 2 mốc nguồn liên tiếp.",
+        sty,"small",
+    ))
     _table(story,sty,["Ngày","Giờ","Trạng thái","Sau 15p","Thay đổi điểm"],
            [(r["Ngày"],r["Thời điểm phát hiện"],r["Loại"],
              r["Mốc kiểm chứng"],_signed(r["Thay đổi điểm chỉ số"],2))
@@ -1318,7 +1326,7 @@ def _event_audit(story,sty,context):
            [.20,.12,.35,.16,.17],cap=8)
     if valid:
         _callout(story,sty,"HẬU KIỂM MÔ TẢ",
-                 f"Trong {len(valid)} đợt có quan sát sau 15 phút (+ tối đa 5 phút dung sai), "
+                 f"Trong {len(valid)} cụm có quan sát sau 15 phút (+ tối đa 5 phút dung sai), "
                  f"{follow} đợt có điểm chỉ số thay đổi cùng chiều của A−D "
                  f"({_fmt(100*follow/len(valid),1)}% trong mẫu hậu kiểm). "
                  "Đây là tỷ lệ mô tả có điều kiện, KHÔNG phải độ chính xác dự báo.")

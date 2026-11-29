@@ -1,5 +1,5 @@
 [Unit]
-Description=VN-Breadth private interactive Telegram assistant (read-only)
+Description=VN-Breadth private-chat interactive Telegram assistant (read-only)
 After=network-online.target
 Wants=network-online.target
 

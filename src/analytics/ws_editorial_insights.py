@@ -204,7 +204,17 @@ def market_story(rows, index_code):
         if first_ratio is not None and ratio is not None:
             difference = ratio - first_ratio
             diff_text = ("+" if difference > 0 else "") + _fmt(difference,1)
-            trend += (f"Tỷ lệ mã tăng từ {_fmt(first_ratio,1)}% lên {_fmt(ratio,1)}%, "
+            # The same sentence is reused by web, Telegram and PDF. Never say
+            # "lên" when the observed breadth has actually fallen.
+            if difference > 0:
+                transition = (f"tăng từ {_fmt(first_ratio,1)}% "
+                              f"lên {_fmt(ratio,1)}%")
+            elif difference < 0:
+                transition = (f"giảm từ {_fmt(first_ratio,1)}% "
+                              f"xuống {_fmt(ratio,1)}%")
+            else:
+                transition = f"giữ nguyên ở mức {_fmt(ratio,1)}%"
+            trend += (f"Tỷ lệ mã tăng {transition}, "
                       f"thay đổi {diff_text} điểm phần trăm. ")
     session = (
         f"Trong {len(points)} phút có bản tin nguồn hợp lệ, "
