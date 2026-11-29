@@ -124,7 +124,10 @@ class PDFWebParity(TestCase):
                 / "src/app/ws_dashboard.py").read_text(encoding="utf-8")
         self.assertIn('raw_report_index_rows = df.to_dict("records")',source)
         self.assertIn("raw_index_rows=raw_report_index_rows",source)
-        self.assertIn("index_rows=(raw_index_rows if raw_index_rows is not None",source)
+        self.assertIn("pdf_index_input = (",source)
+        self.assertIn("raw_index_rows if raw_index_rows is not None",source)
+        self.assertIn("index_rows=pdf_index_input",source)
+        self.assertIn("report_evidence_signature(",source)
 
     def test_ticker_pdf_uses_exact_web_stock_analysis_and_correct_index(self):
         _,text=self._report_and_text(

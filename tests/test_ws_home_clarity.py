@@ -108,7 +108,8 @@ class HomeClarityTests(TestCase):
     def test_existing_heatmap_enhanced_not_replaced_with_fake_market_map(self):
         root=Path(__file__).resolve().parents[1]
         source=(root/"src/app/ws_advanced_pages.py").read_text(encoding="utf-8")
-        self.assertIn("st.plotly_chart(figure,use_container_width=True)",source)
+        self.assertIn('st.plotly_chart(figure,width="stretch")',source)
+        self.assertNotIn("use_container_width=",source)
         self.assertIn("select_stock_from_heatmap(",source)
         self.assertNotIn("render_stock_analysis(",source)
         self.assertIn("slice_heatmap_page(items,int(page))",source)

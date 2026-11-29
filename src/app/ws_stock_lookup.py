@@ -153,7 +153,7 @@ def render_stock_analysis(query,chosen_date,chosen_index,index_df,code):
             yaxis=dict(title="Giá NEO ghi nhận (đồng/CP)",showgrid=True),
             legend=dict(orientation="h",y=1.1),
         )
-        st.plotly_chart(figure,use_container_width=True)
+        st.plotly_chart(figure,width="stretch")
         st.caption(
             "Mỗi chấm là một bản tin được giữ lại trong khoảng 5 phút. "
             "Đường bị ngắt khi cách nhau trên 10 phút hoặc qua giờ nghỉ trưa; "

@@ -306,7 +306,7 @@ with chart1:
 
         st.plotly_chart(
             fig,
-            use_container_width=True
+            width="stretch"
         )
     else:
         st.info("Chua co du lieu de ve bieu do.")
@@ -329,7 +329,7 @@ with chart2:
 
         st.plotly_chart(
             fig,
-            use_container_width=True
+            width="stretch"
         )
     else:
         st.info("Chua co du lieu de ve bieu do.")
@@ -363,7 +363,7 @@ display_market.columns = [
 
 st.dataframe(
     display_market,
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
@@ -409,7 +409,7 @@ else:
                     "trading_value"
                 ]
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 

@@ -7,6 +7,8 @@ This file does NOT start, stop, or modify the WebSocket collector.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 import sys
 from contextlib import closing
@@ -101,6 +103,26 @@ def number(value, decimals: int = 2) -> str:
     value = as_float(value)
     return ("N/A" if value is None else
             f"{value:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", "."))
+
+
+def report_evidence_signature(*row_sets):
+    """Detect in-place revisions to PDF inputs without regenerating the PDF.
+
+    Snapshot counts and last index source time alone miss updated stock prices,
+    VN30 source rows, historical market data, and corrected prior minutes. Hash
+    only the already-fetched report inputs: no SQLite writes or new API calls.
+    Small streaming chunks avoid constructing an additional giant JSON string.
+    """
+    digest = hashlib.blake2b(digest_size=16)
+    for position, rows in enumerate(row_sets):
+        digest.update(f"DATASET:{position};ROWS:{len(rows)};".encode("ascii"))
+        for row in rows:
+            digest.update(json.dumps(
+                row, sort_keys=True, ensure_ascii=False,
+                default=str, separators=(",", ":"),
+            ).encode("utf-8"))
+            digest.update(b"\n")
+    return digest.hexdigest()
 
 
 def chart_theme() -> dict:
@@ -773,13 +795,18 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
             # every 30-second fragment rerun wastes CPU and memory. Generate
             # only when the visitor explicitly asks, and invalidate old bytes
             # when their filters or the latest observed source point change.
-            raw_count = len(raw_index_rows) if raw_index_rows is not None else len(df)
-            last_source = str(df.iloc[-1].get("source_ts", "")) if not df.empty else ""
+            pdf_index_input = (
+                raw_index_rows if raw_index_rows is not None
+                else df.to_dict("records")
+            )
             report_signature = (
                 chosen_date, chosen_index, group_choice, report_section,
-                selected_pdf_symbol, raw_count, last_source,
-                len(report_history), len(pdf_stock_rows),
-                len(comparison_rows), len(event_rows), len(detail_stock_rows),
+                selected_pdf_symbol,
+                report_evidence_signature(
+                    pdf_index_input, report_history, pdf_stock_rows,
+                    comparison_rows, event_rows, detail_stock_rows,
+                    [catalog_info],
+                ),
             )
             ready = st.session_state.get("vb_report_pdf_ready")
             if ready is not None and ready[0] != report_signature:
@@ -794,8 +821,7 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     pdf_bytes = build_section_pdf(
                         section=report_section,
                         index_code=chosen_index, trading_date=chosen_date,
-                        index_rows=(raw_index_rows if raw_index_rows is not None
-                                    else df.to_dict("records")),
+                        index_rows=pdf_index_input,
                         history_rows=report_history,
                         stock_rows=pdf_stock_rows, membership=catalog_info,
                         compare_rows=comparison_rows, event_rows=event_rows,
