@@ -127,7 +127,7 @@ def render_market_insight(df, last, mode="light"):
     _layout(fig,mode,height=300,legend=False)
     fig.update_yaxes(title="Số mốc đã lưu",rangemode="tozero")
     fig.update_xaxes(title="",tickangle=-20)
-    st.plotly_chart(fig,use_container_width=True)
+    st.plotly_chart(fig,width="stretch")
     st.caption("Biểu đồ phân loại từng phút có dữ liệu: không phải biểu đồ thời lượng "
                "của tín hiệu hay đánh giá rủi ro được kiểm định.")
 
@@ -207,7 +207,7 @@ def render_timeline(df, mode="light"):
     fig.update_xaxes(title="Giờ nguồn (Việt Nam)", tickformat="%H:%M")
     fig.update_yaxes(title="",categoryorder="array",
                      categoryarray=list(STATE_NAMES.values())[::-1])
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     if mismatches:
         log = pd.DataFrame(events_to_records(segments, only_divergence=True))
         st.dataframe(log, hide_index=True, width="stretch")
@@ -276,7 +276,7 @@ def render_stock_distribution(
     _layout(fig,mode,height=335,legend=False)
     fig.update_yaxes(title="Số mã hợp lệ",rangemode="tozero")
     fig.update_xaxes(title="% thay đổi từ trường stockInfo")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     tab_a,tab_b,tab_c = st.tabs([
         "Bản đồ biến động", "Thanh khoản", "Dòng tiền ngoại"
@@ -326,7 +326,7 @@ def render_stock_distribution(
             _layout(figure,mode,height=max(265,nrows*56),legend=False)
             figure.update_xaxes(visible=False)
             figure.update_yaxes(visible=False,autorange="reversed")
-            st.plotly_chart(figure,use_container_width=True)
+            st.plotly_chart(figure,width="stretch")
             st.caption(
                 "Xếp mã theo mức biến động tuyệt đối lớn nhất trước: tăng "
                 "6,9% và giảm 6,9% đều đứng trên mã biến động 2%. "
@@ -373,7 +373,7 @@ def render_stock_distribution(
             ))
             _layout(lfig,mode,height=315,legend=False)
             lfig.update_yaxes(title="Tỷ đồng (giá trị tích lũy)")
-            st.plotly_chart(lfig,use_container_width=True)
+            st.plotly_chart(lfig,width="stretch")
             st.caption("Xếp hạng theo total_trading_value tích lũy trong stockInfo "
                        "tại quan sát nhận cuối; không cộng chồng nhiều snapshot.")
         else:
@@ -456,7 +456,7 @@ def render_quality_hub(query, chosen_dates, mode="light"):
     _layout(plot,mode,height=305)
     plot.update_layout(barmode="group")
     plot.update_yaxes(title="Số phút hợp lệ theo ngày và chỉ số")
-    st.plotly_chart(plot,use_container_width=True)
+    st.plotly_chart(plot,width="stretch")
     selected=st.selectbox("Kiểm tra chi tiết ngày",chosen_dates,key="quality_day")
     try:
         detail=query("""
@@ -634,7 +634,7 @@ def render_comparison(query, chosen_date, mode="light"):
         _layout(fig,mode,height=340)
         fig.update_xaxes(title="Cùng mốc nguồn (UTC+7)",tickformat="%H:%M")
         fig.update_yaxes(title=unit)
-        st.plotly_chart(fig,use_container_width=True)
+        st.plotly_chart(fig,width="stretch")
     st.caption("Chênh lệch Breadth Ratio là hiệu giữa hai tỷ lệ (% điểm), "
                "không phải chênh lệch lợi suất đầu tư. Chỉ những phút nguồn "
                "trùng nhau mới tham gia; VN30 nằm trong VNINDEX nên hai rổ không độc lập.")
@@ -708,7 +708,7 @@ def render_event_validation(query, df, chosen_index, chosen_date, mode="light"):
         ))
         _layout(fig,mode,height=285,legend=False)
         fig.update_yaxes(title="Số sự kiện có quan sát",rangemode="tozero")
-        st.plotly_chart(fig,use_container_width=True)
+        st.plotly_chart(fig,width="stretch")
     if len(evaluated)<5:
         st.warning("Mẫu hậu kiểm còn ít (dưới 5 sự kiện có quan sát tiếp theo). "
                    "Chỉ mô tả từng trường hợp, không đánh giá hiệu quả tín hiệu.")
