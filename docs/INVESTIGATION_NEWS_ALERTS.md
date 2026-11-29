@@ -1,5 +1,18 @@
 # VN-Breadth — Evidence-first extensions
 
+> **Trạng thái triển khai hiện tại (29/11/2026):** File này giữ lại cả nhật ký
+> các giai đoạn cũ bên dưới; những đoạn nói bot chỉ phục vụ admin,
+> chỉ admin nhận thông báo, `/website` trả link web, hoặc `/market` tự gửi
+> ảnh là **mô tả lịch sử, không còn đúng**. Hiện bot mặc định nhận lệnh
+> từ các chat riêng hợp lệ (sender = chat), người dùng phải tự `/watch` để
+> nhận thông báo (tối đa 20 người); timer gửi cho admin **và** người đã đăng ký.
+> Chỉ `/chart VNINDEX` hoặc `/chart VN30` (kể cả deep link tương ứng)
+> yêu cầu bot gửi ảnh; không có dữ liệu/Pillow/lỗi tải ảnh thì bot báo rõ.
+> `/website` chỉ hướng dẫn lệnh Telegram, không phát link web.
+> Website hiện có 8 mục chính và chỉ đọc dữ liệu NEO đã lưu.
+> **Đối chiếu chức năng hiện hành ở README và code `src/`, không dùng các
+> mục changelog bên dưới như hướng dẫn trạng thái mới nhất.**
+
 ## 1. Shared filtering and chart evidence
 Website and premium PDF use unique real source minutes within 08:55–11:30 and
 13:00–15:10 Asia/Ho_Chi_Minh. They exclude lunch/out-of-window observations and
