@@ -4,6 +4,10 @@
 __pycache__/
 *.pyc
 
+# Runtime data and private subscription state stay off GitHub.
+# Only sanitized samples belong under data_sample/.
+data/
+
 # SQLite database
 data/*.db
 data/*.db-journal
