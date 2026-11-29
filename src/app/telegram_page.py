@@ -35,7 +35,7 @@ def render_telegram_teaser(mode="light"):
             if username:
                 st.link_button(
                     "Bắt đầu với Telegram",bot_deep_link(username,"start"),
-                    use_container_width=True,
+                    width="stretch",
                 )
             else:
                 st.info("Chưa xác minh được tên bot công khai.")
@@ -51,7 +51,7 @@ def _action(username,title,description,target,label="Mở trong Telegram"):
         st.write(description)
         if username:
             st.link_button(label,bot_deep_link(username,target),
-                           use_container_width=True)
+                           width="stretch")
         else:
             st.caption("Liên kết sẽ hoạt động khi bot xác minh được tên Telegram.")
 
@@ -70,7 +70,7 @@ def render_telegram_page():
         st.success(f"Đã tìm thấy Telegram bot: @{username}")
         st.link_button("💬 Mở trợ lý VN-Breadth",
                        bot_deep_link(username,"start"),
-                       use_container_width=True)
+                       width="stretch")
         st.caption(
             "Tên bot là thông tin công khai được xác minh khi assistant khởi động, "
             "không chứng minh bot còn online hay WebSocket đang nhận dữ liệu."
