@@ -893,10 +893,27 @@ def handle_updates(updates, *, cursor, allowed_chat_id, send, reader,
                         codes = ()
                     for code in codes:
                         try:
-                            send_chart(code,recipient=recipient)
+                            photo_sent=send_chart(code,recipient=recipient)
+                            if photo_sent is not True:
+                                # The command reply promised an image when
+                                # supported. Do not leave the requester
+                                # guessing if Pillow/data/Telegram upload fails.
+                                fallback=(
+                                    f"Chưa gửi được ảnh biểu đồ {code} lúc này. "
+                                    "Có thể thiếu bản tin hợp lệ, thư viện vẽ ảnh "
+                                    "hoặc Telegram đang lỗi tải ảnh. "
+                                    f"Bạn vẫn có thể dùng /breadth {code}, "
+                                    f"/brief {code} hoặc /quality để xem số liệu."
+                                )
+                                if public_mode:
+                                    send(fallback,recipient=recipient)
+                                else:
+                                    send(fallback)
                         except Exception as exc:
                             LOG.warning("Telegram chart tạm lỗi: %s",
                                         type(exc).__name__)
+                            # Keep the already-delivered text reply and cursor;
+                            # a chart upload must never block other users.
             # Permanent 400/403 response => acknowledge and continue to others.
         cursor.save(update_id)
     return count
