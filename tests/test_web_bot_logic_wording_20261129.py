@@ -11,7 +11,11 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pandas as pd
+
+from src.app.ws_product_pages import render_investigation
 from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
@@ -130,6 +134,16 @@ class DeepAuditNov29Tests(TestCase):
                 self.assertIn("/breadth VN30",replies[-1][1])
             finally:
                 store.close()
+
+    def test_investigation_one_point_is_not_called_auto_alert(self):
+        st=MagicMock()
+        st.selectbox.return_value=0
+        with patch("src.app.ws_product_pages.st",st):
+            render_investigation(pd.DataFrame([row("09:00")]),"VNINDEX")
+        captions=[str(call.args[0]) for call in st.caption.call_args_list]
+        self.assertTrue(any("mốc lệch pha đơn lẻ" in s for s in captions))
+        self.assertTrue(any("chưa đủ điều kiện" not in s or "không đủ điều kiện" in s
+                            for s in captions))
 
     def test_pdf_event_log_discloses_all_vs_visible_episode_counts(self):
         source=(Path(__file__).resolve().parents[1]
