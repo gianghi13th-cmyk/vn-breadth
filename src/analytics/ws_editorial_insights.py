@@ -207,16 +207,15 @@ def market_story(rows, index_code):
             # The same sentence is reused by web, Telegram and PDF. Never say
             # "lên" when the observed breadth has actually fallen.
             if difference > 0:
-                direction = "tăng lên"
+                transition = (f"tăng từ {_fmt(first_ratio,1)}% "
+                              f"lên {_fmt(ratio,1)}%")
             elif difference < 0:
-                direction = "giảm xuống"
+                transition = (f"giảm từ {_fmt(first_ratio,1)}% "
+                              f"xuống {_fmt(ratio,1)}%")
             else:
-                direction = "giữ nguyên ở mức"
-            trend += (
-                f"Tỷ lệ mã tăng từ {_fmt(first_ratio,1)}% "
-                f"{direction} {_fmt(ratio,1)}%, "
-                f"thay đổi {diff_text} điểm phần trăm. "
-            )
+                transition = f"giữ nguyên ở mức {_fmt(ratio,1)}%"
+            trend += (f"Tỷ lệ mã tăng {transition}, "
+                      f"thay đổi {diff_text} điểm phần trăm. ")
     session = (
         f"Trong {len(points)} phút có bản tin nguồn hợp lệ, "
         f"{classified} mốc đủ điều kiện phân loại: {confirmed} mốc tăng/giảm đồng thuận, "
