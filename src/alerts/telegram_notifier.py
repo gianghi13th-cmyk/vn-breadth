@@ -300,13 +300,23 @@ def run_once(*, now=None, source_db=DATA_DB, ledger_db=LEDGER_DB,
             admin_done=ledger.execute(
                 "SELECT 1 FROM deliveries WHERE notice_key=?",(key,)
             ).fetchone()
-            if not admin_done and send_telegram(token, chat_id, message):
-                ledger.execute(
-                    "INSERT OR IGNORE INTO deliveries VALUES (?, ?)",
-                    (key,now.isoformat())
-                )
-                ledger.commit()
-                delivered += 1
+            # The admin's chat may have blocked the bot or become invalid.
+            # That must not suppress notifications to other opt-in users.
+            # Keep transient/auth errors visible so the timer can retry.
+            admin_sent=False
+            if not admin_done:
+                try:
+                    admin_sent=send_telegram(token,chat_id,message)
+                except HTTPError as exc:
+                    if exc.code not in (400,403):
+                        raise
+                if admin_sent:
+                    ledger.execute(
+                        "INSERT OR IGNORE INTO deliveries VALUES (?, ?)",
+                        (key,now.isoformat())
+                    )
+                    ledger.commit()
+                    delivered += 1
             # Other users receive nothing unless THEY explicitly sent /watch
             # from their own direct private Telegram chat. Every recipient has
             # its own dedupe key; no cross-chat message routing.
