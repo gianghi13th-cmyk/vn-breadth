@@ -35,6 +35,7 @@ from src.app.ws_advanced_pages import (
     render_quality_hub, render_comparison, render_event_validation,
 )
 from src.analytics.ws_product_features import market_minutes, line_points
+from src.analytics.ws_deep_analysis import DIVERGENT, STATE_NAMES, market_state
 from src.analytics.ws_realtime_status import source_freshness, source_age_label
 from src.analytics.ws_coverage_sql import DAILY_COVERAGE_SQL
 from src.app.ws_product_pages import (
@@ -120,12 +121,61 @@ def chart_theme() -> dict:
 def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
     palette = chart_theme()
     fig = go.Figure()
-    # Source timestamps set x positions; gaps >5 minutes and lunch are broken.
-    xs, ys = line_points(df.to_dict("records"), column)
+    # Plot the same qualified source minutes as the timeline/PDF. No new API
+    # fetch or write is needed; old SQLite sessions work without migration.
+    points = market_minutes(df.to_dict("records"))
+    xs, ys = line_points(points, column)
+    show_divergence = column in ("index_value", "breadth_ratio")
+    markers = {"size": 4, "color": palette["marker"]}
+    hovertext = None
+    colors = sizes = symbols = None
+    if show_divergence:
+        colors, sizes, symbols, hovertext = [], [], [], []
+        observed = iter(points)
+        for stamp, value in zip(xs, ys):
+            if stamp is None:
+                # Inserted source gap: keep all point metadata aligned with the
+                # Plotly x/y arrays, including playback frames.
+                colors.append(palette["marker"])
+                sizes.append(4)
+                symbols.append("circle")
+                hovertext.append("")
+                continue
+            row = next(observed)
+            state = market_state(row)
+            highlighted = state in DIVERGENT and value is not None
+            colors.append(
+                "#FF853A" if highlighted and state == "up_divergent" else
+                "#E4B14B" if highlighted else palette["marker"]
+            )
+            sizes.append(10 if highlighted else 4)
+            symbols.append(
+                "diamond" if highlighted and state == "up_divergent" else
+                "square" if highlighted else "circle"
+            )
+            if highlighted:
+                advances, declines = int(row["advances"]), int(row["declines"])
+                hovertext.append(
+                    f"{STATE_NAMES[state]} · mốc quan sát (không phải lịch sử gửi cảnh báo)"
+                    f"<br>Mã tăng/giảm: {advances}/{declines}; "
+                    f"A−D: {advances - declines:+d} mã"
+                )
+            else:
+                hovertext.append(STATE_NAMES[state])
+        markers = {
+            "size": sizes, "color": colors, "symbol": symbols,
+            "line": {"color": palette["paper"], "width": 1},
+        }
+    trace_settings = (
+        {"text": hovertext,
+         "hovertemplate": "%{x|%H:%M} · %{y:.2f} " + unit
+                          + "<br>%{text}<extra></extra>"}
+        if show_divergence else {}
+    )
     fig.add_trace(go.Scatter(
         x=xs, y=ys, name=label, connectgaps=False,
         mode="lines+markers", line={"width": 2.7, "color": palette["line"]},
-        marker={"size": 4, "color": palette["marker"]}
+        marker=markers, **trace_settings,
     ))
     fig.update_layout(
         height=340, margin={"l": 12, "r": 12, "t": 18, "b": 12},
@@ -140,7 +190,10 @@ def plot_line(df: pd.DataFrame, column: str, label: str, unit: str):
     )
     if column == "breadth_ratio":
         fig.update_yaxes(range=[0, 100])
-    return add_chart_playback(fig, xs, ys)
+    return add_chart_playback(
+        fig, xs, ys, marker_colors=colors, marker_sizes=sizes,
+        marker_symbols=symbols, hovertexts=hovertext,
+    )
 
 
 def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
@@ -168,26 +221,43 @@ def plot_daily_line(df: pd.DataFrame, column: str, label: str, unit: str):
     return add_chart_playback(fig, df["trading_date"].astype(str), df[column])
 
 
-def add_chart_playback(fig: go.Figure, x_values, y_values, max_frames: int = 26):
-    """Real interactive Plotly playback: progressively reveal saved observations.
+def add_chart_playback(
+    fig: go.Figure, x_values, y_values, max_frames: int = 26, *,
+    marker_colors=None, marker_sizes=None, marker_symbols=None, hovertexts=None,
+):
+    """Reveal only real observed points, including any divergence annotations.
 
-    At most 26 frames keeps browser payloads reasonable for 1-minute snapshots.
-    No synthetic prices or interpolated data are created.
+    All metadata must be sliced with the source x/y values in each frame:
+    a signal detected later in the day must NOT appear ahead of playback.
+    At most 26 frames keeps the browser payload bounded.
     """
     xs, ys = list(x_values), list(y_values)
     n = min(len(xs), len(ys))
     if n < 3:
         return fig
+    annotated = marker_colors is not None
+    if annotated and not all(
+        arr is not None and len(arr) == len(xs)
+        for arr in (marker_colors, marker_sizes, marker_symbols, hovertexts)
+    ):
+        raise ValueError("Marker annotations must align with each source x/y position")
     frame_ends = sorted({max(1, round(n * step / min(max_frames, n)))
                          for step in range(1, min(max_frames, n) + 1)})
-    fig.frames = [
-        go.Frame(
-            name=f"t-{end}",
-            data=[go.Scatter(x=xs[:end], y=ys[:end])],
-            traces=[0],
+    frames = []
+    for end in frame_ends:
+        marker_data = (
+            {"marker": {"color": marker_colors[:end],
+                        "size": marker_sizes[:end],
+                        "symbol": marker_symbols[:end]},
+             "text": hovertexts[:end]}
+            if annotated else {}
         )
-        for end in frame_ends
-    ]
+        frames.append(go.Frame(
+            name=f"t-{end}",
+            data=[go.Scatter(x=xs[:end], y=ys[:end], **marker_data)],
+            traces=[0],
+        ))
+    fig.frames = frames
     palette = chart_theme()
     fig.update_layout(
         margin={"l": 12, "r": 12, "t": 68, "b": 12},
@@ -297,7 +367,16 @@ def render_market(df: pd.DataFrame, last):
     with st.expander("Biểu đồ Net Breadth theo phút"):
         st.plotly_chart(plot_line(df, "net_breadth", "Net Breadth", "%"), width="stretch")
 
-    st.caption("Tương tác biểu đồ: rê chuột để xem giá trị, kéo để phóng to; nút Phát diễn biến sẽ dựng lại đường biểu đồ từ các quan sát thật.")
+    st.caption(
+        "Dấu ◆ màu cam: chỉ số tăng nhưng số mã giảm nhiều hơn; "
+        "dấu ■ màu vàng: chỉ số giảm nhưng số mã tăng nhiều hơn. "
+        "Di chuột vào dấu để xem A−D và số mã tăng/giảm. "
+        "Mỗi dấu là một mốc nguồn có dữ liệu, kể cả mốc đơn lẻ; "
+        "KHÔNG đồng nghĩa Telegram đã gửi cảnh báo (cần ít nhất 2 mốc liên tiếp). "
+        "Đường biểu đồ ngắt qua nghỉ trưa hoặc khoảng thiếu trên 5 phút."
+    )
+    st.caption("Tương tác: rê chuột để đọc mốc nguồn, kéo để phóng to; "
+               "Phát diễn biến chỉ lần lượt hiện các quan sát đã lưu.")
 
     st.subheader("Số mã tăng, giảm và đứng giá")
     counts = go.Figure()
@@ -348,6 +427,7 @@ def render_history_or_indicators(df: pd.DataFrame, last, chosen_index: str,
         with left:
             st.subheader("Breadth Ratio trong phiên")
             st.plotly_chart(plot_line(df, "breadth_ratio", "Breadth Ratio", "%"), width="stretch")
+            st.caption("◆ Cam / ■ Vàng: mốc lệch pha quan sát; không mặc nhiên là cảnh báo Telegram đã gửi.")
         with right:
             st.subheader("Net Breadth trong phiên")
             st.plotly_chart(plot_line(df, "net_breadth", "Net Breadth", "%"), width="stretch")
