@@ -142,8 +142,7 @@ class DeepAuditNov29Tests(TestCase):
             render_investigation(pd.DataFrame([row("09:00")]),"VNINDEX")
         captions=[str(call.args[0]) for call in st.caption.call_args_list]
         self.assertTrue(any("mốc lệch pha đơn lẻ" in s for s in captions))
-        self.assertTrue(any("chưa đủ điều kiện" not in s or "không đủ điều kiện" in s
-                            for s in captions))
+        self.assertTrue(any("không đủ điều kiện" in s for s in captions))
 
     def test_pdf_event_log_discloses_all_vs_visible_episode_counts(self):
         source=(Path(__file__).resolve().parents[1]
