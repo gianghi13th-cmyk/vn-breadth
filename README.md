@@ -73,7 +73,7 @@ Website vẫn dùng Streamlit, SQLite ở chế độ **chỉ đọc**, cùng co
 | Tính năng | Trang truy cập | Phạm vi và kết quả |
 |---|---|---|
 | 1. Nhận định thị trường tự động | **Tổng quan** | Đối chiếu dấu biến động chỉ số với A−D, giải thích Breadth Ratio và Net Breadth, trích số liệu nguồn và nêu giới hạn. |
-| 2. Timeline cảnh báo lệch pha | **Diễn biến** | Vẽ tình trạng từng mốc, tách đợt khi đổi trạng thái, nguồn cách >5 phút hoặc qua nghỉ trưa; bảng và CSV. **Khoảng từ đầu đến cuối mốc không phải thời lượng tồn tại thực sự.** |
+| 2. Timeline cảnh báo lệch pha | **Diễn biến** | Biểu đồ điểm chỉ số và Breadth Ratio có dấu **◆ cam** (chỉ số tăng, A−D âm) và **■ vàng** (chỉ số giảm, A−D dương) trực tiếp ở đúng phút nguồn đã lưu. Di chuột để xem bằng chứng; khi Phát diễn biến, dấu chỉ hiện cùng mốc tương ứng. Timeline bên dưới vẫn tách đợt khi đổi trạng thái, nguồn cách >5 phút hoặc qua nghỉ trưa; bảng và CSV. **Dấu đơn lẻ chỉ là mốc quan sát, không phải xác nhận Telegram đã phát cảnh báo; khoảng từ đầu đến cuối không chứng minh tín hiệu liên tục.** |
 | 3. Phân phối cổ phiếu | **Cổ phiếu** | Histogram % thay đổi, heatmap nhiều trang (tối đa 72 mã/trang, xem được tất cả mã có % hợp lệ đã lưu), top giá trị giao dịch tích lũy, mua/bán ròng khối ngoại theo mã; chỉ tính tập có bản tin và trường hợp lệ. |
 | 4. Trung tâm chất lượng | **Chất lượng** | Bảng ngày/chỉ số, đánh giá độ phủ sơ bộ, số khoảng nguồn cách >5 phút theo buổi, mốc nhận mới nhất, CSV. **Không khẳng định kết nối socket chỉ qua SQLite.** |
 | 5. So sánh VNINDEX–VN30 | **So sánh** | Lọc toàn phiên/sáng/chiều/khung giờ riêng; ghép **đúng phút có dữ liệu ở cả hai**; biểu đồ % thay đổi so tham chiếu và Breadth Ratio, bảng và CSV. Không nội suy phút thiếu. |
