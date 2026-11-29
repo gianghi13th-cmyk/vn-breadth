@@ -138,6 +138,7 @@ class DeepAuditNov29Tests(TestCase):
     def test_investigation_one_point_is_not_called_auto_alert(self):
         st=MagicMock()
         st.selectbox.return_value=0
+        st.columns.side_effect=lambda n:[MagicMock() for _ in range(n)]
         with patch("src.app.ws_product_pages.st",st):
             render_investigation(pd.DataFrame([row("09:00")]),"VNINDEX")
         captions=[str(call.args[0]) for call in st.caption.call_args_list]
