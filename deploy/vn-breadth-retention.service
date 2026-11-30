@@ -1,0 +1,10 @@
+[Unit]
+Description=VN-Breadth daily archive, summaries and ten-session retention
+After=vn-breadth-ws.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/neo-api-project
+ExecStart=/root/neo-api-project/.venv/bin/python -m src.data.ws_retention --sessions 10 --apply
+TimeoutStartSec=300
