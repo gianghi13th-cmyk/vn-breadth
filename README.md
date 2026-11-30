@@ -431,7 +431,7 @@ tính từ SQLite, không lấy báo giá giả hay tự nhận là realtime.
 
 Bản đồ nhiệt cổ phiếu đang có được cải thiện: hiển thị mã cùng % biến
 động trên ô, xếp hạng cổ phiếu tăng/giảm và giá trị giao dịch lũy kế
-cao nhất trong **mẫu đã thu**, cùng công cụ mở thẳng tra cứu mã.
+cao nhất trong **mẫu đã thu**. Mục tra cứu mã xuất hiện duy nhất ở phần phân tích chi tiết bên dưới.
 Không suy diễn rằng ô bằng nhau tương ứng vốn hóa hoặc rằng mẫu là
 toàn bộ cổ phiếu HOSE.
 
@@ -453,15 +453,16 @@ Bản đồ hiển thị **72 mã mỗi trang** và có thể chọn mọi trang
 đầy đủ tất cả mã hợp lệ trong mẫu, chứ không cắt mất các mã còn lại.
 Ô màu bằng nhau, không thể hiện tỷ trọng chỉ số.
 
-Phần danh sách chọn mã có khả năng tìm kiếm trong **toàn bộ mã có dữ liệu
-hợp lệ**, không chỉ trang đang xem. Nhấn **Chọn [MÃ] để xem phân tích bên
-dưới**: mã được chuyển vào **duy nhất một khu vực tra cứu và phân tích**
-sau bản đồ nhiệt, không tạo thêm biểu đồ thứ hai ở cùng trang. Khu vực
-này cũng cho phép nhập mã thủ công, xem giá, thanh khoản, khối ngoại,
-biểu đồ và bối cảnh VNINDEX/VN30 (SQL có tham số).
-Liên kết `?page=stocks&symbol=FPT` từ Telegram hoặc người dùng vẫn mở
-cùng khu vực phân tích đó. Không tự mở báo cáo của mã ngẫu nhiên khi
-vừa vào trang; nút ở bản đồ nhiệt chỉ chọn mã, không tính toán thêm.
+Bản đồ nhiệt **chỉ hiển thị và phân trang**, không có thêm danh sách
+chọn mã hoặc nút mở phân tích trùng lặp. Muốn xem mã cụ thể, người
+dùng nhập vào ô **Mã muốn tra cứu** trong khu vực **Tra cứu và phân tích
+một mã cổ phiếu** nằm ngay bên dưới. Đây là ô nhập mã **duy nhất** trên
+trang, hiển thị giá, thanh khoản, khối ngoại, biểu đồ và bối cảnh
+VNINDEX/VN30 (SQL có tham số).
+Liên kết `?page=stocks&symbol=FPT` từ Telegram hoặc người dùng vẫn
+mở cùng khu vực phân tích đó. Không tự mở báo cáo của mã ngẫu nhiên
+khi vừa vào trang. Các ô trên bản đồ nhiệt hiện chỉ có chức năng
+trực quan hóa, không phải nút bấm chọn mã.
 
 ### Telegram: cảnh báo khác với bản tin sau phiên (27/11/2026)
 
