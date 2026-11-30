@@ -29,7 +29,6 @@ from src.analytics.ws_heatmap_pagination import (
     HEATMAP_PAGE_SIZE, heatmap_page_count, ordered_heatmap_items,
     slice_heatmap_page,
 )
-from src.app.ws_stock_lookup import select_stock_from_heatmap
 from src.analytics.ws_coverage_sql import PER_INDEX_COVERAGE_SQL
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -335,25 +334,12 @@ def render_stock_distribution(
                 "hay mức đóng góp vào VNINDEX/VN30. Bạn có thể chuyển trang "
                 "để xem toàn bộ mã hợp lệ trong tập đã thu."
             )
-            # Searchable native selectbox contains every ticker in the
-            # selected source sample, not just the current page's 72 tiles.
-            options=sorted(item["symbol"] for item in items)
-            selected=st.selectbox(
-                "Chọn một mã bất kỳ trong toàn bộ danh sách đã lưu",
-                options,
-                key=f"ws_heatmap_lookup_{chosen_date}_{group_name}",
+            st.caption(
+                "Muốn xem thông tin chi tiết một mã, dùng ô **Mã muốn tra cứu** "
+                "ở mục **Tra cứu và phân tích một mã cổ phiếu** bên dưới. "
+                "Bản đồ nhiệt chỉ dùng để quan sát và duyệt trang, không có "
+                "ô chọn mã hoặc nút tra cứu riêng."
             )
-            if st.button(
-                f"Chọn {selected} để xem phân tích bên dưới",
-                key=f"ws_heatmap_open_{chosen_date}_{group_name}",
-                type="primary",
-            ):
-                if select_stock_from_heatmap(selected,chosen_date):
-                    st.caption(
-                        f"Đã chọn {selected}. Phần tra cứu và phân tích "
-                        "duy nhất sẽ hiển thị ngay bên dưới bản đồ nhiệt. "
-                        "Bạn cũng có thể nhập mã khác trong ô tra cứu."
-                    )
         else:
             st.info(
                 "Không có cổ phiếu nào có % biến động hợp lệ trong ngày "
