@@ -1,0 +1,16 @@
+[Unit]
+Description=VN-Breadth Streamlit Dashboard (NEO WebSocket SQLite reader)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/neo-api-project
+ExecStart=/root/neo-api-project/.venv/bin/python -m streamlit run src/app/ws_dashboard.py --server.address=127.0.0.1 --server.port=8502 --server.headless=true --server.fileWatcherType=none
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
