@@ -5,6 +5,7 @@ reportlab>=4,<5
 streamlit>=1.53  # st.fragment and width="stretch" for charts, tables and link buttons
 pandas>=2
 plotly>=5
+Pillow>=10,<13  # Telegram /chart PNG renderer (explicit, not transitive)
 
 # NEO REST authentication and universe refresh
 requests>=2.31,<3
