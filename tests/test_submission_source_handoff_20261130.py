@@ -51,7 +51,7 @@ class SubmissionSourceHandoffTests(TestCase):
         doc=(ROOT/"docs/WS_DASHBOARD_SETUP.md").read_text(encoding="utf-8")
         self.assertIn("src/app/ws_dashboard.py",doc)
         self.assertIn("một ô",doc)
-        self.assertIn("Chưa có SQLite",doc)
+        self.assertIn("không có `data/vn_breadth.db`",doc)
         self.assertNotIn("Upload `VN_Breadth_WS_Dashboard.zip`",doc)
         collector=(ROOT/"docs/WS_COLLECTOR_SETUP.md").read_text(encoding="utf-8")
         self.assertIn("src/data/ws_collector.py",collector)
