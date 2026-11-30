@@ -14,21 +14,6 @@ from src.analytics.ws_stock_insights import (
 )
 
 
-def select_stock_from_heatmap(symbol, chosen_date):
-    """Set the symbol for the ONE detail panel that renders below the map.
-
-    No separate second analysis is rendered in the heatmap. Keep the URL
-    deep-link in sync without discarding selected date/index/theme params.
-    """
-    code=clean_stock_symbol(symbol)
-    if code is None:
-        return False
-    st.session_state[f"vb_stock_lookup_{chosen_date}"]=code
-    st.session_state[f"vb_stock_requested_{chosen_date}"]=code
-    st.query_params["symbol"]=code
-    return True
-
-
 def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
     symbols=sorted({
         str(code).strip().upper() for code in available
@@ -52,8 +37,8 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
         st.warning("Mã trên liên kết không hợp lệ. Hãy nhập mã gồm 2–8 chữ/số.")
         requested=""
     # Do not run a random alphabetical ticker report for every new visitor.
-    # The user selects a symbol, follows a validated URL or opens it from
-    # the heatmap; all three actions are deliberate.
+    # The user types a symbol or follows a validated URL. The heatmap is
+    # read-only; the page exposes only this single stock lookup control.
     default=requested or ""
     field_key=f"vb_stock_lookup_{chosen_date}"
     last_link_key=f"vb_stock_requested_{chosen_date}"
@@ -95,7 +80,7 @@ def render_stock_lookup(query, chosen_date, chosen_index, index_df, available):
 def render_stock_analysis(query,chosen_date,chosen_index,index_df,code):
     """Single source-backed research renderer, invoked only by stock lookup.
 
-    The heatmap updates the chosen symbol; it never renders another copy.
+    Called only by the single stock lookup field; never rendered twice.
     """
     code=clean_stock_symbol(code)
     if code is None:
