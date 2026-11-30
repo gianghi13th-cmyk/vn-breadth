@@ -1,0 +1,11 @@
+[Unit]
+Description=VN-Breadth daily retention at 16:30 Vietnam time, Mon-Fri
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:30:00 Asia/Ho_Chi_Minh
+AccuracySec=1min
+Persistent=false
+Unit=vn-breadth-retention.service
+
+[Install]
+WantedBy=timers.target
