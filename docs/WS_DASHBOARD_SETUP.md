@@ -1,34 +1,77 @@
-# VN-Breadth WebSocket Dashboard
+# VN-Breadth — Dashboard đang sử dụng (bản bàn giao 30/11/2026)
 
-- This add-on creates only `src/app/ws_dashboard.py`. It does not replace the existing Streamlit dashboard, WebSocket collector or SQLite database.
-- Expected DB: `data/vn_breadth.db`, with tables `ws_index_snapshots` and `ws_stock_snapshots` from the WebSocket collector.
-- Requires Python packages `streamlit`, `pandas`, `plotly` already installed in the project `.venv`.
+Website chính là **`src/app/ws_dashboard.py`**, không phải gói
+`VN_Breadth_WS_Dashboard.zip` bổ sung từ giai đoạn thử nghiệm và không
+phải `src/app/dashboard.py` (bản cũ). Source hiện hành đã được tích hợp
+vào repository GitHub.
 
-## Installation on VPS
+## 1. Chuẩn bị
 
-1. Upload `VN_Breadth_WS_Dashboard.zip` into `/root/neo-api-project` using VS Code Remote SSH Explorer.
-2. Open terminal and run:
+Yêu cầu Python 3.12, `requirements.txt` (gồm Streamlit, pandas,
+Plotly, ReportLab, NEO Avro WebSocket; Pillow cho biểu đồ ảnh Telegram),
+quyền NEO/IP nếu muốn tự thu nguồn thực. Nên cài font Unicode để PDF
+tiếng Việt hiển thị đầy đủ:
 
 ```bash
 cd /root/neo-api-project
-source .venv/bin/activate
-python -m zipfile -e VN_Breadth_WS_Dashboard.zip .
-python -m py_compile src/app/ws_dashboard.py
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+sudo apt-get install -y fonts-dejavu-core
+.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
 ```
 
-3. Run separately from existing port 8501 app:
+Các bảng web sử dụng gồm `ws_index_snapshots`,
+`ws_stock_snapshots` và bảng tổng hợp/chất lượng nếu đã có. Dữ liệu
+được tạo bởi `src.data.ws_collector` và bộ tổng hợp retention. Kết
+nối SQLite ở chế độ **chỉ đọc**. Nếu không có `data/vn_breadth.db`,
+website cần báo trạng thái thiếu dữ liệu thay vì bịa giá.
+
+## 2. Chạy thủ công (chỉ máy chưa chạy dịch vụ)
 
 ```bash
-python -m streamlit run src/app/ws_dashboard.py \
+.venv/bin/python -m streamlit run src/app/ws_dashboard.py \
   --server.address 127.0.0.1 --server.port 8502 --server.headless true
 ```
 
-4. Port forward 8502 in VS Code Remote SSH, then view `http://localhost:8502` in the local browser. Close dashboard with Ctrl+C; the systemd collector will continue working.
+Trên VPS demo có `vn-breadth-streamlit.service` đang chạy,
+**không chạy lệnh trên thêm một lần**. File mẫu
+`deploy/vn-breadth-streamlit.service` giúp cài đặt máy chủ mới sau
+khi kiểm tra lại đường dẫn/tài khoản Linux.
 
-## Data interpretation
+```bash
+systemctl is-active vn-breadth-streamlit.service
+curl -fsS http://127.0.0.1:8502/_stcore/health
+```
 
-- Breadth Ratio = Advances / (Advances + Declines) * 100, excluding unchanged stocks.
-- One minute bucket per index, so each row is not a trading session.
-- Days with two indices are not necessarily complete sessions; inspect data coverage and end-of-day snapshots.
-- Index source date/time is from the NEO feed; stock timestamps are receiver times.
-- Data is read from SQLite with read-only connection. Browser refreshes every 30 seconds while open.
+Caddy có thể reverse proxy HTTPS với HTTP Basic Auth tới
+`127.0.0.1:8502`. Caddyfile/mật khẩu riêng tư không nằm trong repo;
+không mở trực tiếp cổng 8502 ra Internet.
+
+## 3. Điều hướng và đầu ra
+
+Thanh điều hướng có 8 nhóm: Trang chủ, Thị trường, Phân tích, Cổ phiếu,
+Tin tức, Telegram, Kiểm chứng, Báo cáo. Phân tích độ rộng với
+Breadth Ratio, A−D, Net Breadth, timeline lệch pha, hậu kiểm, lịch
+sử, so sánh VNINDEX/VN30 theo phút nguồn chung và chất lượng dữ liệu.
+
+Trang **Cổ phiếu** có bản đồ nhiệt phân trang (72 mã/trang) chỉ để xem,
+và **một ô “Mã muốn tra cứu”** ở phần phân tích bên dưới; không có
+dropdown/nút tra cứu trùng dưới bản đồ. Người dùng cũng có thể mở
+`?page=stocks&symbol=FPT` theo liên kết hợp lệ.
+
+Trang Báo cáo tạo PDF theo nút bấm; không phải báo cáo cuối kỳ nộp thầy.
+Telegram bot là service riêng, cần token/chat ID qua environment riêng.
+Thời gian hiển thị là `Asia/Ho_Chi_Minh`, phân biệt bản tin NEO và
+thời điểm VPS nhận. Không mặc định snapshot cuối là giá đóng cửa.
+
+## 4. Chứng minh vận hành và giới hạn
+
+Chạy tests offline chỉ chứng minh tính nhất quán mã, **không tự chứng
+minh dữ liệu NEO đang phát trực tiếp**. Trong phiên giao dịch, cần kiểm
+tra `vn-breadth-ws.service` và `source_ts` mới từ SQLite; ngoài giờ
+có thể dùng ảnh/log/clip đã thu thật.
+
+Repo không đưa dữ liệu SQLite NEO thật, không đưa .env/mật khẩu. Người
+chấm cần truy cập website đã được phép, NEO API riêng hoặc bộ dữ liệu
+mẫu được cấp quyền để tự dựng kết quả đầy đủ. Xem README và
+`data_sample/README.md` để tránh hiểu nhầm khả năng chạy offline.

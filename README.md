@@ -4,6 +4,52 @@
 
 > Nguyên mẫu phục vụ học tập và nghiên cứu; **không phải công cụ dự báo giá hoặc khuyến nghị đầu tư**. Không gửi lệnh giao dịch thật.
 
+## Bản bàn giao mã nguồn để chấm đồ án (30/11/2026)
+
+**Chạy bản hiện hành:** `src.data.ws_collector` (NEO WebSocket), giao diện
+`src/app/ws_dashboard.py`, PDF `src/reports/premium_report.py` và
+Telegram `src.alerts.telegram_assistant` / `src.alerts.telegram_notifier`.
+Hai tệp `src/data/collector.py`, `src/app/dashboard.py` là phiên bản REST/
+giao diện thử nghiệm trước đây, **không phải lệnh chạy sản phẩm cuối**.
+`src/neo_api/README.md` giải thích vì sao phần tích hợp NEO đang đặt
+trong `src/data/` để giữ nguyên collector đã kiểm thử.
+
+**Bộ source đủ lớp mã nguồn, nhưng không chứa dữ liệu thị trường riêng từ VPS.**
+Giảng viên có thể cài package, chạy tests ngay từ ZIP/GitHub; muốn chạy giao
+diện có kết quả NEO thực phải dùng VPS đã được cấp quyền, tự thu dữ liệu bằng
+NEO/IP được cấp phép hoặc bộ mẫu hợp pháp. Thư mục `data_sample/` hiện chỉ
+có hướng dẫn an toàn, **chưa có SQLite mẫu**. Đừng nhầm chạy được tests với
+đã xác nhận WebSocket live. Video/ảnh/PDF phân tích thị trường là minh chứng
+riêng; báo cáo cuối kỳ 8–12 trang là tệp nộp riêng.
+
+**Các điểm vào khi bàn giao:**
+- Cài: Python 3.12, `.venv/bin/python -m pip install -r requirements.txt`.
+  PDF tiếng Việt nên có `fonts-dejavu-core` trên Ubuntu; `Pillow` được
+  liệt kê trực tiếp để bot tạo ảnh `/chart`.
+- Kiểm thử: `.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q`;
+  hai test kiểm tra ảnh/PDF bằng Poppler có thể `skipped` khi không cài
+  `pdftotext` / `pdftoppm`.
+- Web: `.venv/bin/python -m streamlit run src/app/ws_dashboard.py --server.address 127.0.0.1 --server.port 8502` **chỉ trên máy chưa có systemd web đang chạy**.
+- NEO collector: trên VPS dùng `vn-breadth-ws.service`; trên máy mới có
+  thể chạy `bash run_collector.sh` sau khi có quyền NEO, không chạy
+  đồng thời với service.
+- **Mẫu systemd để tái triển khai (không tự cài):**
+  `deploy/vn-breadth-ws.service`,
+  `deploy/vn-breadth-streamlit.service`,
+  `deploy/vn-breadth-retention.service` /
+  `deploy/vn-breadth-retention.timer`,
+  `deploy/vn-breadth-telegram-assistant.service` và
+  `deploy/vn-breadth-telegram.service` /
+  `deploy/vn-breadth-telegram.timer`. Đường dẫn trong các file ví dụ
+  là `/root/neo-api-project`; cần chỉnh nếu cài máy khác, không ghi
+  đè unit của VPS đang hoạt động nếu chưa đối chiếu.
+- Hướng dẫn chi tiết: [collector](docs/WS_COLLECTOR_SETUP.md),
+  [dashboard](docs/WS_DASHBOARD_SETUP.md),
+  [nghiệm thu](docs/DEMO_CHECKLIST_2026-11-27.md),
+  [mẫu dữ liệu](data_sample/README.md). Mật khẩu, token, Caddyfile,
+  SQLite thật và dữ liệu người dùng không nằm trong repo.
+
+
 ## Vấn đề và người dùng
 
 Người dùng mục tiêu: người học tài chính và nhà đầu tư cá nhân muốn kiểm tra liệu biến động VNINDEX/VN30 có được số lượng cổ phiếu tăng/giảm ủng hộ hay không. VN-Breadth bổ sung chỉ báo tài chính và giải thích thay vì chỉ hiển thị bảng giá.
@@ -101,7 +147,7 @@ Kiểm thử chức năng bằng `tests/test_ws_deep_analysis.py` và `tests/tes
 ```bash
 cd /root/neo-api-project
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements_full_market.txt
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
 Tạo `.env` riêng từ `.env.example` và nhập thông tin được VPBankS cấp, giữ file này chỉ trên máy chủ. **Không sao chép credential vào repository hoặc video demo.**
@@ -199,8 +245,11 @@ Một số kiểm thử có thể cần cấu hình và thư viện ngoài. Khi 
 | `src/data/ws_retention.py` | Tổng hợp ngày và vòng đời dữ liệu |
 | `src/analytics/ws_breadth_analysis.py` | Công thức và nhận diện lệch pha |
 | `src/app/ws_dashboard.py` | Giao diện dữ liệu WebSocket, bộ lọc, CSV, PDF |
-| `src/reports/pdf_sections.py` | Báo cáo PDF theo từng phần |
-| `src/reports/pdf_report.py` | Báo cáo PDF tổng hợp |
+| `src/reports/pdf_sections.py` | Điều phối bản tin nhanh, bản Full, từng phần hoặc theo mã |
+| `src/reports/premium_report.py` | Bộ dựng báo cáo PDF đang sử dụng |
+| `src/reports/pdf_report.py` | Hàm nền PDF và tương thích từ giai đoạn trước |
+| `run_collector.sh` | Chạy thử **WebSocket** đúng module trên máy không có dịch vụ |
+| `deploy/` | File mẫu systemd của web, collector, retention và Telegram |
 | `tests/` | Kiểm thử độc lập |
 | `docs/` | Hướng dẫn triển khai |
 
