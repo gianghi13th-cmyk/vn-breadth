@@ -667,10 +667,9 @@ def render_stocks_or_report(chosen_date: str, chosen_index: str,
                     file_name=f"vn_breadth_{group_choice}_{chosen_date}.csv",
                     mime="text/csv",
                 )
-            # Exactly ONE detailed research panel in the Stocks page.
-            # The heatmap button populates its symbol BEFORE the panel
-            # renders, while Telegram links and manual typing use this
-            # same renderer (rather than creating a second chart).
+            # Exactly ONE ticker lookup field and ONE research panel on the
+            # Stocks page. The heatmap above is visualization-only; manual
+            # symbol input and validated Telegram deep links use this panel.
             render_stock_lookup(
                 query,chosen_date,chosen_index,df,observed_stock_symbols
             )
